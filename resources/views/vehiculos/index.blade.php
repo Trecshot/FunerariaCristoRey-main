@@ -136,45 +136,51 @@
                         <tr>
                             <td class="px-4 py-3">
                                 <span class="font-bold text-indigo-950 block">{{ $exp->folio }}</span>
-                                <span class="text-slate-600">{{ $exp->fallecido->nombre_completo }}</span>
+                                <span class="text-slate-600">{{ $exp->fallecido?->nombre_completo ?? 'Sin registro' }}</span>
                             </td>
                             <td class="px-4 py-3">
                                 <span class="font-semibold block">{{ $exp->fecha_cortejo->format('d/m/Y H:i') }} hrs</span>
                                 <span class="text-slate-500">{{ $exp->cementerio_destino }}</span>
                             </td>
                             <td class="px-4 py-3">
-                                <form method="POST" action="{{ route('vehiculos.asignar', $exp) }}" class="flex flex-wrap items-center gap-2">
-                                    @csrf
-                                    @method('PATCH')
-                                    <select name="vehiculo_id" class="rounded-xl border-slate-300 text-xs">
-                                        <option value="">-- Vehículo --</option>
-                                        @foreach($vehiculos->where('estado_vehiculo', '!=', 'MANTENCION') as $v)
-                                            <option value="{{ $v->id }}" {{ $exp->vehiculo_id == $v->id ? 'selected' : '' }}>
-                                                {{ $v->patente }} ({{ $v->marca_modelo }})
-                                            </option>
-                                        @endforeach
-                                    </select>
+                                @if(Auth::user()->tieneRol(['admin', 'coordinador']))
+                                    <form method="POST" action="{{ route('vehiculos.asignar', $exp) }}" class="flex flex-wrap items-center gap-2">
+                                        @csrf
+                                        @method('PATCH')
+                                        <select name="vehiculo_id" class="rounded-xl border-slate-300 text-xs">
+                                            <option value="">-- Vehículo --</option>
+                                            @foreach($vehiculos->whereNotIn('estado_vehiculo', ['MANTENCION', 'INACTIVO']) as $v)
+                                                <option value="{{ $v->id }}" {{ $exp->vehiculo_id == $v->id ? 'selected' : '' }}>
+                                                    {{ $v->patente }} ({{ $v->marca_modelo }})
+                                                </option>
+                                            @endforeach
+                                        </select>
 
-                                    <select name="chofer_id" class="rounded-xl border-slate-300 text-xs">
-                                        <option value="">-- Chofer --</option>
-                                        @foreach($personalActivo as $p)
-                                            <option value="{{ $p->id }}" {{ $exp->chofer_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
-                                        @endforeach
-                                    </select>
+                                        <select name="chofer_id" class="rounded-xl border-slate-300 text-xs">
+                                            <option value="">-- Chofer --</option>
+                                            @foreach($personalActivo as $p)
+                                                <option value="{{ $p->id }}" {{ $exp->chofer_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                                            @endforeach
+                                        </select>
 
-                                    <select name="ayudante_id" class="rounded-xl border-slate-300 text-xs">
-                                        <option value="">-- Ayudante --</option>
-                                        @foreach($personalActivo as $p)
-                                            <option value="{{ $p->id }}" {{ $exp->ayudante_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
-                                        @endforeach
-                                    </select>
+                                        <select name="ayudante_id" class="rounded-xl border-slate-300 text-xs">
+                                            <option value="">-- Ayudante --</option>
+                                            @foreach($personalActivo as $p)
+                                                <option value="{{ $p->id }}" {{ $exp->ayudante_id == $p->id ? 'selected' : '' }}>{{ $p->name }}</option>
+                                            @endforeach
+                                        </select>
 
-                                    @if(Auth::user()->tieneRol(['admin', 'coordinador']))
                                         <button type="submit" class="px-3.5 py-1.5 bg-[#34287d] hover:bg-[#231b59] text-white font-bold rounded-xl">
                                             Asignar
                                         </button>
-                                    @endif
-                                </form>
+                                    </form>
+                                @else
+                                    <span class="text-slate-600">
+                                        <strong>Vehículo:</strong> {{ $exp->vehiculo->patente ?? 'Sin asignar' }} ·
+                                        <strong>Chofer:</strong> {{ $exp->chofer->name ?? 'Pendiente' }} ·
+                                        <strong>Ayudante:</strong> {{ $exp->ayudante->name ?? 'N/A' }}
+                                    </span>
+                                @endif
                             </td>
                         </tr>
                     @endforeach

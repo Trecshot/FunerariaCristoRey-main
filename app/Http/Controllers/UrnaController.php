@@ -126,18 +126,24 @@ class UrnaController extends Controller
             'foto_url_externa' => ['nullable', 'url', 'max:255', 'regex:/^https:\/\//i'],
         ]);
 
-        $salonActual = Urna::where('estado_urna', 'HABILITADO')->sum('stock_salon');
-        if (($salonActual + (int) $data['stock_salon']) > 24) {
-            return back()->withInput()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas en exhibición).');
-        }
+        $urna = DB::transaction(function () use ($data, $request): ?Urna {
+            if ((int) $data['stock_salon'] > 0) {
+                $salonActual = Urna::where('estado_urna', 'HABILITADO')
+                    ->lockForUpdate()
+                    ->get(['id', 'stock_salon'])
+                    ->sum('stock_salon');
 
-        $fotoUrl = $request->foto_url_externa;
-        if ($request->hasFile('foto')) {
-            $path = $request->file('foto')->store('urnas', 'public');
-            $fotoUrl = '/storage/'.$path;
-        }
+                if (($salonActual + (int) $data['stock_salon']) > 24) {
+                    return null;
+                }
+            }
 
-        $urna = DB::transaction(function () use ($data, $request, $fotoUrl) {
+            $fotoUrl = $request->foto_url_externa;
+            if ($request->hasFile('foto')) {
+                $path = $request->file('foto')->store('urnas', 'public');
+                $fotoUrl = '/storage/'.$path;
+            }
+
             $urna = Urna::create([
                 'codigo_sku' => strtoupper(trim($data['codigo_sku'])),
                 'modelo' => $data['modelo'],
@@ -176,6 +182,10 @@ class UrnaController extends Controller
             return $urna;
         });
 
+        if (! $urna) {
+            return back()->withInput()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas en exhibición).');
+        }
+
         return back()->with('success', "Urna {$urna->modelo} ({$urna->codigo_sku}) registrada correctamente.");
     }
 
@@ -184,19 +194,19 @@ class UrnaController extends Controller
         $request->validate(['cantidad' => 'required|integer|min:1']);
         $cantidad = (int) $request->cantidad;
 
-        if ($urna->stock_taller < $cantidad) {
-            return back()->with('error', 'Stock insuficiente en Taller para realizar el traspaso.');
-        }
+        $resultado = DB::transaction(function () use ($urna, $cantidad): string {
+            $salonActual = Urna::where('estado_urna', 'HABILITADO')
+                ->lockForUpdate()
+                ->get(['id', 'stock_salon'])
+                ->sum('stock_salon');
 
-        $salonActual = Urna::where('estado_urna', 'HABILITADO')->sum('stock_salon');
-        if (($salonActual + $cantidad) > 24) {
-            return back()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas en exhibición).');
-        }
+            if (($salonActual + $cantidad) > 24) {
+                return 'SALON_LLENO';
+            }
 
-        $traspasado = DB::transaction(function () use ($urna, $cantidad): bool {
             $urnaBloqueada = Urna::lockForUpdate()->findOrFail($urna->id);
             if ($urnaBloqueada->stock_taller < $cantidad) {
-                return false;
+                return 'SIN_STOCK';
             }
 
             $urnaBloqueada->decrement('stock_taller', $cantidad);
@@ -212,10 +222,14 @@ class UrnaController extends Controller
                 'registrado_por_id' => Auth::id(),
             ]);
 
-            return true;
+            return 'OK';
         });
 
-        if (! $traspasado) {
+        if ($resultado === 'SALON_LLENO') {
+            return back()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas en exhibición).');
+        }
+
+        if ($resultado === 'SIN_STOCK') {
             return back()->with('error', 'Stock insuficiente en Taller para realizar el traspaso.');
         }
 
@@ -238,22 +252,28 @@ class UrnaController extends Controller
             return back()->with('error', 'Regla de Proveedor: La fábrica de Santiago exige pedidos por camión completo (mínimo 24 urnas).');
         }
 
-        if ($request->destino === 'SALON') {
-            $salonActual = Urna::where('estado_urna', 'HABILITADO')->sum('stock_salon');
-            if (($salonActual + $cantidad) > 24) {
-                return back()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas).');
-            }
-        }
-
-        DB::transaction(function () use ($urna, $cantidad, $request, $proveedor) {
+        $registrado = DB::transaction(function () use ($urna, $cantidad, $request, $proveedor): bool {
             if ($request->destino === 'SALON') {
-                $urna->increment('stock_salon', $cantidad);
+                $salonActual = Urna::where('estado_urna', 'HABILITADO')
+                    ->lockForUpdate()
+                    ->get(['id', 'stock_salon'])
+                    ->sum('stock_salon');
+
+                if (($salonActual + $cantidad) > 24) {
+                    return false;
+                }
+            }
+
+            $urnaBloqueada = Urna::lockForUpdate()->findOrFail($urna->id);
+
+            if ($request->destino === 'SALON') {
+                $urnaBloqueada->increment('stock_salon', $cantidad);
             } else {
-                $urna->increment('stock_taller', $cantidad);
+                $urnaBloqueada->increment('stock_taller', $cantidad);
             }
 
             MovimientoInventario::create([
-                'urna_id' => $urna->id,
+                'urna_id' => $urnaBloqueada->id,
                 'tipo_movimiento' => 'INGRESO_PROVEEDOR',
                 'cantidad' => $cantidad,
                 'origen' => 'Fábrica '.$proveedor,
@@ -261,7 +281,13 @@ class UrnaController extends Controller
                 'observacion' => $request->observacion ?: 'Recepción de lote de proveedor',
                 'registrado_por_id' => Auth::id(),
             ]);
+
+            return true;
         });
+
+        if (! $registrado) {
+            return back()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas).');
+        }
 
         return back()->with('success', "Entrada de {$cantidad} urna(s) registrada desde {$proveedor}.");
     }

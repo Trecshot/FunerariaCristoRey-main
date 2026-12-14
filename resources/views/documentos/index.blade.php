@@ -10,17 +10,25 @@
         <select name="expediente_id" class="rounded-xl border-slate-300">
             <option value="">Todos los expedientes</option>
             @foreach($expedientes as $e)
-                <option value="{{ $e->id }}" {{ request('expediente_id') == $e->id ? 'selected' : '' }}>{{ $e->folio }} — {{ $e->fallecido->nombre_completo }}</option>
+                <option value="{{ $e->id }}" {{ request('expediente_id') == $e->id ? 'selected' : '' }}>{{ $e->folio }} — {{ $e->fallecido?->nombre_completo ?? 'Sin registro' }}</option>
             @endforeach
         </select>
 
         <select name="tipo_documento" class="rounded-xl border-slate-300">
             <option value="">Todos los tipos</option>
-            <option value="CERTIFICADO_DEFUNCION">Certificado de Defunción</option>
-            <option value="PASE_SEPULTACION">Pase de Sepultación</option>
-            <option value="OFICIO_FISCALIA_SML">Oficio Fiscalía / SML</option>
-            <option value="RESOLUCION_SEREMI">Resolución Seremi</option>
-            <option value="CONTRATO_FIRMADO">Contrato Firmado</option>
+            @foreach([
+                'CERTIFICADO_DEFUNCION' => 'Certificado de Defunción',
+                'PASE_SEPULTACION' => 'Pase de Sepultación',
+                'CARNET_CONTRATANTE' => 'Cédula Contratante',
+                'CARNET_FALLECIDO' => 'Cédula Fallecido',
+                'OFICIO_FISCALIA_SML' => 'Oficio Fiscalía / SML',
+                'RESOLUCION_SEREMI' => 'Resolución Seremi',
+                'CONTRATO_FIRMADO' => 'Contrato Firmado',
+                'HOJA_MEDIDAS_CEMENTERIO' => 'Hoja de Medidas Cementerio',
+                'OTRO' => 'Otro Documento',
+            ] as $clave => $etiqueta)
+                <option value="{{ $clave }}" {{ request('tipo_documento') === $clave ? 'selected' : '' }}>{{ $etiqueta }}</option>
+            @endforeach
         </select>
 
         <button type="submit" class="px-4 py-2 bg-[#34287d] text-white font-bold rounded-xl">Filtrar</button>

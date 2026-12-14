@@ -11,7 +11,7 @@
 <body>
     <div class="portada">
         <p style="font-size: 11px; color: #4338ca; text-transform: uppercase;">Funeraria Cristo Rey — Libro Conmemorativo</p>
-        <h2 style="margin: 6px 0; color: #1e1b4b;">En Memoria de {{ $expediente->fallecido->nombre_completo }}</h2>
+        <h2 style="margin: 6px 0; color: #1e1b4b;">En Memoria de {{ $expediente->fallecido?->nombre_completo ?? 'Sin registro' }}</h2>
         <p style="font-size: 11px; color: #475569;">Expediente {{ $expediente->folio }} • Cementerio {{ $expediente->cementerio_destino }}</p>
     </div>
 

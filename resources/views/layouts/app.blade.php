@@ -27,16 +27,29 @@
                     </button>
 
                     <!-- Buscador Global -->
-                    <form method="GET" action="{{ route('expedientes.index') }}" class="relative w-full">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                            </svg>
-                        </span>
-                        <input type="text" name="buscar" value="{{ request('buscar') }}"
-                               placeholder="Buscar cliente, fallecido, servicio, RUT o número de expediente..."
-                               class="w-full pl-10 pr-4 py-2 rounded-full bg-slate-100/90 border-transparent focus:bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400">
-                    </form>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                        <form method="GET" action="{{ route('expedientes.index') }}" class="relative w-full">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </span>
+                            <input type="text" name="buscar" value="{{ request('buscar') }}"
+                                   placeholder="Buscar cliente, fallecido, servicio, RUT o número de expediente..."
+                                   class="w-full pl-10 pr-4 py-2 rounded-full bg-slate-100/90 border-transparent focus:bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400">
+                        </form>
+                    @elseif(Auth::user()->tieneRol(['bodega']))
+                        <form method="GET" action="{{ route('urnas.index') }}" class="relative w-full">
+                            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                </svg>
+                            </span>
+                            <input type="text" name="buscar" value="{{ request('buscar') }}"
+                                   placeholder="Buscar urna por modelo, SKU o color..."
+                                   class="w-full pl-10 pr-4 py-2 rounded-full bg-slate-100/90 border-transparent focus:bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-200 text-xs sm:text-sm text-slate-700 placeholder-slate-400">
+                        </form>
+                    @endif
                 </div>
 
                 <!-- Derecha: Campana de Alertas + Usuario -->
@@ -52,15 +65,21 @@
                         <div x-show="openNotif" x-cloak @click.away="openNotif = false"
                              class="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 space-y-2.5 text-xs z-50">
                             <p class="font-bold text-indigo-950 border-b pb-2">Centro de Alertas Operativas</p>
-                            <a href="{{ route('expedientes.index', ['urgente_seremi' => 1]) }}" class="block p-2 rounded-lg bg-rose-50 text-rose-900 hover:bg-rose-100">
-                                <strong>Semáforo Seremi:</strong> Revisar expedientes con plazo legal próximo a vencer.
-                            </a>
-                            <a href="{{ route('urnas.index') }}" class="block p-2 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100">
-                                <strong>Control Stock:</strong> Verificar modelos con menos de 3 unidades en bodega.
-                            </a>
-                            <a href="{{ route('finanzas.index') }}" class="block p-2 rounded-lg bg-indigo-50 text-indigo-900 hover:bg-indigo-100">
-                                <strong>Cobranzas:</strong> Revisar saldos pendientes de familias.
-                            </a>
+                            @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                                <a href="{{ route('expedientes.index', ['urgente_seremi' => 1]) }}" class="block p-2 rounded-lg bg-rose-50 text-rose-900 hover:bg-rose-100">
+                                    <strong>Semáforo Seremi:</strong> Revisar expedientes con plazo legal próximo a vencer.
+                                </a>
+                            @endif
+                            @if(Auth::user()->tieneRol(['admin', 'coordinador', 'bodega']))
+                                <a href="{{ route('urnas.index') }}" class="block p-2 rounded-lg bg-amber-50 text-amber-900 hover:bg-amber-100">
+                                    <strong>Control Stock:</strong> Verificar modelos con menos de 3 unidades en bodega.
+                                </a>
+                            @endif
+                            @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas']))
+                                <a href="{{ route('finanzas.index') }}" class="block p-2 rounded-lg bg-indigo-50 text-indigo-900 hover:bg-indigo-100">
+                                    <strong>Cobranzas:</strong> Revisar saldos pendientes de familias.
+                                </a>
+                            @endif
                         </div>
                     </div>
 

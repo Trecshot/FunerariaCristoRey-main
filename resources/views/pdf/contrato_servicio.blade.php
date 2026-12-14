@@ -23,17 +23,17 @@
     <div class="section">
         <div class="section-title">1. IDENTIFICACIÓN DEL CONTRATANTE Y FALLECIDO</div>
         <table>
-            <tr><td><strong>Contratante:</strong> {{ $expediente->cliente->nombre_completo }}</td><td><strong>RUT:</strong> {{ $expediente->cliente->rut }}</td></tr>
-            <tr><td><strong>Domicilio:</strong> {{ $expediente->cliente->direccion }}, {{ $expediente->cliente->comuna }}</td><td><strong>Teléfono:</strong> {{ $expediente->cliente->telefono }}</td></tr>
-            <tr><td><strong>Fallecido(a):</strong> {{ $expediente->fallecido->nombre_completo }}</td><td><strong>RUT:</strong> {{ $expediente->fallecido->rut ?? 'No registrado' }}</td></tr>
-            <tr><td colspan="2"><strong>Lugar y Fecha Defunción:</strong> {{ $expediente->fallecido->lugar_fallecimiento }} ({{ $expediente->fallecido->fecha_fallecimiento->format('d/m/Y H:i') }})</td></tr>
+            <tr><td><strong>Contratante:</strong> {{ $expediente->cliente?->nombre_completo ?? 'Sin registro' }}</td><td><strong>RUT:</strong> {{ $expediente->cliente?->rut ?? 'S/I' }}</td></tr>
+            <tr><td><strong>Domicilio:</strong> {{ $expediente->cliente?->direccion ?? 'S/I' }}, {{ $expediente->cliente?->comuna ?? 'S/I' }}</td><td><strong>Teléfono:</strong> {{ $expediente->cliente?->telefono ?? 'S/I' }}</td></tr>
+            <tr><td><strong>Fallecido(a):</strong> {{ $expediente->fallecido?->nombre_completo ?? 'Sin registro' }}</td><td><strong>RUT:</strong> {{ $expediente->fallecido?->rut ?? 'No registrado' }}</td></tr>
+            <tr><td colspan="2"><strong>Lugar y Fecha Defunción:</strong> {{ $expediente->fallecido?->lugar_fallecimiento ?? 'S/I' }} ({{ $expediente->fallecido?->fecha_fallecimiento?->format('d/m/Y H:i') ?? 'S/I' }})</td></tr>
         </table>
     </div>
 
     <div class="section">
         <div class="section-title">2. DETALLE LOGÍSTICO Y URNA CONTRATADA</div>
         <table>
-            <tr><td><strong>Tipo Servicio:</strong> {{ \App\Support\Etiquetas::texto($expediente->tipo_servicio) }}</td><td><strong>Urna:</strong> {{ $expediente->urna->modelo }} ({{ $expediente->urna->codigo_sku }})</td></tr>
+            <tr><td><strong>Tipo Servicio:</strong> {{ \App\Support\Etiquetas::texto($expediente->tipo_servicio) }}</td><td><strong>Urna:</strong> {{ $expediente->urna?->modelo ?? 'N/A' }} ({{ $expediente->urna?->codigo_sku ?? 'N/A' }})</td></tr>
             <tr><td><strong>Velatorio:</strong> {{ $expediente->lugar_velatorio }}</td><td><strong>Inicio:</strong> {{ $expediente->fecha_inicio_velatorio->format('d/m/Y H:i') }}</td></tr>
             <tr><td><strong>Cementerio:</strong> {{ $expediente->cementerio_destino }}</td><td><strong>Cortejo:</strong> {{ $expediente->fecha_cortejo->format('d/m/Y H:i') }}</td></tr>
         </table>
@@ -51,7 +51,7 @@
 
     <table class="firmas">
         <tr>
-            <td>Firma Contratante<br>{{ $expediente->cliente->nombre_completo }}<br>RUT: {{ $expediente->cliente->rut }}</td>
+            <td>Firma Contratante<br>{{ $expediente->cliente?->nombre_completo ?? 'Contratante' }}<br>RUT: {{ $expediente->cliente?->rut ?? 'S/I' }}</td>
             <td>Timbre y Firma<br>Funeraria Cristo Rey<br>Temuco, Región de La Araucanía</td>
         </tr>
     </table>

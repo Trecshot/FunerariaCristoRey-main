@@ -17,10 +17,10 @@
     </div>
 
     <table>
-        <tr><th width="35%">Fallecido(a)</th><td>{{ $expediente->fallecido->nombre_completo }} (RUT: {{ $expediente->fallecido->rut ?? 'S/I' }})</td></tr>
-        <tr><th>Contratante / Solicitante</th><td>{{ $expediente->cliente->nombre_completo }} (RUT: {{ $expediente->cliente->rut }})</td></tr>
+        <tr><th width="35%">Fallecido(a)</th><td>{{ $expediente->fallecido?->nombre_completo ?? 'Sin registro' }} (RUT: {{ $expediente->fallecido?->rut ?? 'S/I' }})</td></tr>
+        <tr><th>Contratante / Solicitante</th><td>{{ $expediente->cliente?->nombre_completo ?? 'Sin registro' }} (RUT: {{ $expediente->cliente?->rut ?? 'S/I' }})</td></tr>
         <tr><th>Institución / Convenio</th><td>{{ $expediente->convenio->nombre ?? 'Servicio Particular' }}</td></tr>
-        <tr><th>Urna Seleccionada</th><td>{{ $expediente->urna->modelo }} ({{ $expediente->urna->codigo_sku }})</td></tr>
+        <tr><th>Urna Seleccionada</th><td>{{ $expediente->urna?->modelo ?? 'N/A' }} ({{ $expediente->urna?->codigo_sku ?? 'N/A' }})</td></tr>
         <tr><th>Valor Total Servicio</th><td>${{ number_format($expediente->valor_total_servicio, 0, ',', '.') }} CLP</td></tr>
         <tr><th>Monto Cubierto por Convenio</th><td><strong>${{ number_format($expediente->monto_cobertura_convenio, 0, ',', '.') }} CLP</strong></td></tr>
         <tr><th>Saldo Diferencia Familia</th><td>${{ number_format($expediente->saldo_pendiente, 0, ',', '.') }} CLP</td></tr>

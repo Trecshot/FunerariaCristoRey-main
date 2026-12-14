@@ -57,6 +57,7 @@ class User extends Authenticatable
             $delegados = self::query()
                 ->where('delegado_a_id', $this->id)
                 ->where('en_vacaciones', true)
+                ->where('estado_usuario', 'HABILITADO')
                 ->with('rol')
                 ->get();
 

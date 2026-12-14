@@ -47,6 +47,7 @@ final class Etiquetas
         'TRASPASO_TALLER_SALON' => 'Traspaso Taller → Salón',
         'REBAJA_VENTA' => 'Salida por servicio',
         'AJUSTE_INVENTARIO' => 'Ajuste / Salida bodega',
+        'DEVOLUCION_ANULACION' => 'Reingreso por cambio / anulación',
 
         // Finanzas y convenios
         'IPS' => 'IPS',

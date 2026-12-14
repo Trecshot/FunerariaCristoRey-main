@@ -2,8 +2,8 @@
     <x-slot name="header">
         <div x-data="{ openEdit: false }" class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-                <h2 class="font-bold text-xl text-indigo-950">Expediente {{ $expediente->folio }} — {{ $expediente->fallecido->nombre_completo }}</h2>
-                <p class="text-xs text-slate-500">Contratante: {{ $expediente->cliente->nombre_completo }} ({{ $expediente->cliente->rut }})</p>
+                <h2 class="font-bold text-xl text-indigo-950">Expediente {{ $expediente->folio }} — {{ $expediente->fallecido?->nombre_completo ?? 'Sin registro' }}</h2>
+                <p class="text-xs text-slate-500">Contratante: {{ $expediente->cliente?->nombre_completo ?? 'Sin registro' }} ({{ $expediente->cliente?->rut ?? 'S/I' }})</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 @if(Auth::user()->tieneRol(['admin', 'coordinador']))
@@ -14,9 +14,11 @@
                 <a href="{{ route('expedientes.contrato-pdf', $expediente) }}" target="_blank" class="px-3.5 py-2 bg-[#34287d] text-white text-xs font-bold rounded-xl">
                     Contrato PDF ↗
                 </a>
-                <a href="{{ route('urnas.hoja-medidas', $expediente->urna) }}" target="_blank" class="px-3.5 py-2 bg-violet-700 text-white text-xs font-bold rounded-xl">
-                    Hoja Medidas ↗
-                </a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'bodega']) && $expediente->urna)
+                    <a href="{{ route('urnas.hoja-medidas', $expediente->urna) }}" target="_blank" class="px-3.5 py-2 bg-violet-700 text-white text-xs font-bold rounded-xl">
+                        Hoja Medidas ↗
+                    </a>
+                @endif
                 <a href="{{ route('publico.memorial', $expediente->folio) }}" target="_blank" class="px-3.5 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl">
                     Condolencias ↗
                 </a>
@@ -143,22 +145,28 @@
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
                 <div class="flex items-center justify-between border-b pb-3">
                     <h3 class="font-bold text-indigo-950">Detalle Operativo, Flota y Registro Civil</h3>
-                    <form method="POST" action="{{ route('expedientes.estado', $expediente) }}" class="flex items-center gap-2">
-                        @csrf
-                        @method('PATCH')
-                        <select name="estado_expediente" class="text-xs rounded-xl border-slate-300">
-                            @foreach(['ABIERTO', 'EN_PROCESO', 'CERRADO', 'ANULADO_INACTIVO'] as $est)
-                                <option value="{{ $est }}" {{ $expediente->estado_expediente === $est ? 'selected' : '' }}>{{ \App\Support\Etiquetas::texto($est) }}</option>
-                            @endforeach
-                        </select>
-                        <button type="submit" class="px-3 py-1.5 bg-slate-800 text-white text-xs font-semibold rounded-xl">Actualizar</button>
-                    </form>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador']))
+                        <form method="POST" action="{{ route('expedientes.estado', $expediente) }}" class="flex items-center gap-2">
+                            @csrf
+                            @method('PATCH')
+                            <select name="estado_expediente" class="text-xs rounded-xl border-slate-300">
+                                @foreach(['ABIERTO', 'EN_PROCESO', 'CERRADO', 'ANULADO_INACTIVO'] as $est)
+                                    <option value="{{ $est }}" {{ $expediente->estado_expediente === $est ? 'selected' : '' }}>{{ \App\Support\Etiquetas::texto($est) }}</option>
+                                @endforeach
+                            </select>
+                            <button type="submit" class="px-3 py-1.5 bg-slate-800 text-white text-xs font-semibold rounded-xl">Actualizar</button>
+                        </form>
+                    @else
+                        <span class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-xs font-bold">
+                            {{ \App\Support\Etiquetas::texto($expediente->estado_expediente) }}
+                        </span>
+                    @endif
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
                     <div>
                         <p class="text-xs text-slate-500">Urna Asignada</p>
-                        <p class="font-bold">{{ $expediente->urna->modelo }} ({{ $expediente->urna->largo_cm }}×{{ $expediente->urna->ancho_cm }}×{{ $expediente->urna->alto_cm }} cm)</p>
+                        <p class="font-bold">{{ $expediente->urna?->modelo ?? 'N/A' }} ({{ $expediente->urna?->largo_cm ?? 0 }}×{{ $expediente->urna?->ancho_cm ?? 0 }}×{{ $expediente->urna?->alto_cm ?? 0 }} cm)</p>
                     </div>
                     <div>
                         <p class="text-xs text-slate-500">Carroza y Personal Asignado</p>
@@ -178,20 +186,24 @@
                 <div class="pt-4 border-t border-slate-200 space-y-3">
                     <h4 class="font-bold text-indigo-950 text-sm">Carpeta Documental Legal (Semáforo Seremi / SML / Registro Civil)</h4>
 
-                    <form method="POST" action="{{ route('expedientes.documentos.store', $expediente) }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-2 bg-slate-50 p-3 rounded-xl border">
-                        @csrf
-                        <select name="tipo_documento" class="rounded-xl border-slate-300 text-xs">
-                            <option value="CERTIFICADO_DEFUNCION">Certificado de Defunción</option>
-                            <option value="PASE_SEPULTACION">Pase de Sepultación</option>
-                            <option value="CARNET_CONTRATANTE">Cédula Identidad Contratante</option>
-                            <option value="CARNET_FALLECIDO">Cédula Identidad Fallecido</option>
-                            <option value="OFICIO_FISCALIA_SML">Oficio Fiscalía / SML</option>
-                            <option value="RESOLUCION_SEREMI">Resolución Sanitaria Seremi</option>
-                            <option value="CONTRATO_FIRMADO">Contrato Firmado</option>
-                        </select>
-                        <input type="file" name="archivo" required class="text-xs flex-1">
-                        <button type="submit" class="px-4 py-1.5 bg-[#34287d] text-white text-xs font-bold rounded-xl">Subir Archivo</button>
-                    </form>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador']))
+                        <form method="POST" action="{{ route('expedientes.documentos.store', $expediente) }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-2 bg-slate-50 p-3 rounded-xl border">
+                            @csrf
+                            <select name="tipo_documento" class="rounded-xl border-slate-300 text-xs">
+                                <option value="CERTIFICADO_DEFUNCION">Certificado de Defunción</option>
+                                <option value="PASE_SEPULTACION">Pase de Sepultación</option>
+                                <option value="CARNET_CONTRATANTE">Cédula Identidad Contratante</option>
+                                <option value="CARNET_FALLECIDO">Cédula Identidad Fallecido</option>
+                                <option value="OFICIO_FISCALIA_SML">Oficio Fiscalía / SML</option>
+                                <option value="RESOLUCION_SEREMI">Resolución Sanitaria Seremi</option>
+                                <option value="CONTRATO_FIRMADO">Contrato Firmado</option>
+                                <option value="HOJA_MEDIDAS_CEMENTERIO">Hoja de Medidas Cementerio</option>
+                                <option value="OTRO">Otro Documento</option>
+                            </select>
+                            <input type="file" name="archivo" required class="text-xs flex-1">
+                            <button type="submit" class="px-4 py-1.5 bg-[#34287d] text-white text-xs font-bold rounded-xl">Subir Archivo</button>
+                        </form>
+                    @endif
 
                     <div class="divide-y divide-slate-200 border rounded-xl">
                         @forelse($expediente->documentos as $doc)
@@ -264,9 +276,11 @@
                 </div>
             </div>
 
-            <a href="{{ route('finanzas.index') }}" class="block w-full text-center py-2.5 bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold rounded-xl">
-                Ir a Caja / Registrar Abonos →
-            </a>
+            @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas']))
+                <a href="{{ route('finanzas.index') }}" class="block w-full text-center py-2.5 bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold rounded-xl">
+                    Ir a Caja / Registrar Abonos →
+                </a>
+            @endif
         </div>
     </div>
 </x-app-layout>

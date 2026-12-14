@@ -5,53 +5,55 @@
                 <h2 class="font-bold text-xl text-indigo-950">Clientes y Familias — Historial por RUT</h2>
                 <p class="text-xs text-slate-500">Consulta servicios anteriores, convenios utilizados y estado de pagos cuando vuelve una familia</p>
             </div>
-            <button @click="openCli = true" class="px-4 py-2 bg-[#34287d] text-white text-xs sm:text-sm font-bold rounded-xl shadow">
-                + Registrar / Actualizar Cliente
-            </button>
+            @if(Auth::user()->tieneRol(['admin', 'coordinador']))
+                <button @click="openCli = true" class="px-4 py-2 bg-[#34287d] text-white text-xs sm:text-sm font-bold rounded-xl shadow">
+                    + Registrar / Actualizar Cliente
+                </button>
 
-            <div x-show="openCli" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-                <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-                    <div class="flex justify-between items-center border-b pb-3">
-                        <h3 class="font-bold text-lg text-indigo-950">Ficha de Cliente Contratante</h3>
-                        <button @click="openCli = false" class="text-slate-400 font-bold">✕</button>
+                <div x-show="openCli" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+                        <div class="flex justify-between items-center border-b pb-3">
+                            <h3 class="font-bold text-lg text-indigo-950">Ficha de Cliente Contratante</h3>
+                            <button @click="openCli = false" class="text-slate-400 font-bold">✕</button>
+                        </div>
+                        <form method="POST" action="{{ route('clientes.store') }}" class="space-y-3 text-sm">
+                            @csrf
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="text-xs font-semibold">RUT *</label>
+                                    <input type="text" name="rut" required placeholder="12.345.678-9" class="w-full mt-1 rounded-xl border-slate-300">
+                                </div>
+                                <div>
+                                    <label class="text-xs font-semibold">Teléfono *</label>
+                                    <input type="text" name="telefono" required placeholder="+56 9 ..." class="w-full mt-1 rounded-xl border-slate-300">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-xs font-semibold">Nombre Completo *</label>
+                                <input type="text" name="nombre_completo" required class="w-full mt-1 rounded-xl border-slate-300">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="text-xs font-semibold">Dirección *</label>
+                                    <input type="text" name="direccion" required class="w-full mt-1 rounded-xl border-slate-300">
+                                </div>
+                                <div>
+                                    <label class="text-xs font-semibold">Comuna *</label>
+                                    <input type="text" name="comuna" value="Temuco" required class="w-full mt-1 rounded-xl border-slate-300">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-xs font-semibold">Correo Electrónico</label>
+                                <input type="email" name="email" class="w-full mt-1 rounded-xl border-slate-300">
+                            </div>
+                            <div class="flex justify-end gap-2 pt-2">
+                                <button type="button" @click="openCli = false" class="px-4 py-2 bg-slate-200 rounded-xl text-xs font-semibold">Cancelar</button>
+                                <button type="submit" class="px-5 py-2 bg-[#34287d] text-white rounded-xl text-xs font-bold">Guardar Cliente</button>
+                            </div>
+                        </form>
                     </div>
-                    <form method="POST" action="{{ route('clientes.store') }}" class="space-y-3 text-sm">
-                        @csrf
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="text-xs font-semibold">RUT *</label>
-                                <input type="text" name="rut" required placeholder="12.345.678-9" class="w-full mt-1 rounded-xl border-slate-300">
-                            </div>
-                            <div>
-                                <label class="text-xs font-semibold">Teléfono *</label>
-                                <input type="text" name="telefono" required placeholder="+56 9 ..." class="w-full mt-1 rounded-xl border-slate-300">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="text-xs font-semibold">Nombre Completo *</label>
-                            <input type="text" name="nombre_completo" required class="w-full mt-1 rounded-xl border-slate-300">
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label class="text-xs font-semibold">Dirección *</label>
-                                <input type="text" name="direccion" required class="w-full mt-1 rounded-xl border-slate-300">
-                            </div>
-                            <div>
-                                <label class="text-xs font-semibold">Comuna *</label>
-                                <input type="text" name="comuna" value="Temuco" required class="w-full mt-1 rounded-xl border-slate-300">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="text-xs font-semibold">Correo Electrónico</label>
-                            <input type="email" name="email" class="w-full mt-1 rounded-xl border-slate-300">
-                        </div>
-                        <div class="flex justify-end gap-2 pt-2">
-                            <button type="button" @click="openCli = false" class="px-4 py-2 bg-slate-200 rounded-xl text-xs font-semibold">Cancelar</button>
-                            <button type="submit" class="px-5 py-2 bg-[#34287d] text-white rounded-xl text-xs font-bold">Guardar Cliente</button>
-                        </div>
-                    </form>
                 </div>
-            </div>
+            @endif
         </div>
     </x-slot>
 

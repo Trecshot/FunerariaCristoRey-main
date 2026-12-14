@@ -71,7 +71,7 @@ class FinanzaController extends Controller
                 return null;
             }
 
-            $folioComp = 'COMP-'.date('Y').'-'.str_pad((string) (AbonoPago::withTrashed()->count() + 1), 4, '0', STR_PAD_LEFT);
+            $folioComp = $this->generarSiguienteFolioComprobante();
 
             $nuevoAbono = AbonoPago::create([
                 'folio_comprobante' => $folioComp,
@@ -218,5 +218,28 @@ class FinanzaController extends Controller
         $pdf = Pdf::loadView('pdf.liquidacion_convenios', compact('expediente'));
 
         return $pdf->stream("Liquidacion_Convenio_{$expediente->folio}.pdf");
+    }
+
+    private function generarSiguienteFolioComprobante(): string
+    {
+        $prefijo = 'COMP-'.date('Y').'-';
+        $ultimoFolio = AbonoPago::withTrashed()
+            ->where('folio_comprobante', 'like', $prefijo.'%')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->value('folio_comprobante');
+
+        $siguiente = 1;
+        if (is_string($ultimoFolio) && preg_match('/(\d+)$/', $ultimoFolio, $matches) === 1) {
+            $siguiente = ((int) $matches[1]) + 1;
+        } else {
+            $siguiente = AbonoPago::withTrashed()->count() + 1;
+        }
+
+        while (AbonoPago::withTrashed()->where('folio_comprobante', $prefijo.str_pad((string) $siguiente, 4, '0', STR_PAD_LEFT))->exists()) {
+            $siguiente++;
+        }
+
+        return $prefijo.str_pad((string) $siguiente, 4, '0', STR_PAD_LEFT);
     }
 }

@@ -20,9 +20,9 @@
 
         <table>
             <tr><td><strong>Fecha y Hora Emisión:</strong></td><td>{{ $abono->fecha_pago->format('d/m/Y H:i') }} hrs</td></tr>
-            <tr><td><strong>Expediente Asociado:</strong></td><td>{{ $abono->expediente->folio }}</td></tr>
-            <tr><td><strong>Recibido de (Contratante):</strong></td><td>{{ $abono->expediente->cliente->nombre_completo }} ({{ $abono->expediente->cliente->rut }})</td></tr>
-            <tr><td><strong>Servicio Fallecido(a):</strong></td><td>{{ $abono->expediente->fallecido->nombre_completo }}</td></tr>
+            <tr><td><strong>Expediente Asociado:</strong></td><td>{{ $abono->expediente?->folio ?? 'Sin expediente' }}</td></tr>
+            <tr><td><strong>Recibido de (Contratante):</strong></td><td>{{ $abono->expediente?->cliente?->nombre_completo ?? 'Sin registro' }} ({{ $abono->expediente?->cliente?->rut ?? 'S/I' }})</td></tr>
+            <tr><td><strong>Servicio Fallecido(a):</strong></td><td>{{ $abono->expediente?->fallecido?->nombre_completo ?? 'Sin registro' }}</td></tr>
             <tr><td><strong>Medio de Pago:</strong></td><td>{{ \App\Support\Etiquetas::texto($abono->metodo_pago) }}</td></tr>
             <tr><td><strong>Glosa / Observación:</strong></td><td>{{ $abono->observacion }}</td></tr>
         </table>
@@ -32,7 +32,7 @@
         </div>
 
         <p style="font-size: 12px;">
-            <strong>Saldo Pendiente Actualizado del Expediente:</strong> ${{ number_format($abono->expediente->saldo_pendiente, 0, ',', '.') }} CLP
+            <strong>Saldo Pendiente Actualizado del Expediente:</strong> ${{ number_format($abono->expediente?->saldo_pendiente ?? 0, 0, ',', '.') }} CLP
         </p>
     </div>
 </body>

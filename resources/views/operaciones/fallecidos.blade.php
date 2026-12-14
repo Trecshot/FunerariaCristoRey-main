@@ -45,59 +45,76 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 text-right space-x-1">
-                            <button @click="editFal = true" class="px-3 py-1.5 bg-indigo-50 text-indigo-800 font-bold rounded-xl text-xs hover:bg-indigo-100">
-                                Completar Datos
-                            </button>
+                            @if(Auth::user()->tieneRol(['admin', 'coordinador']))
+                                <button @click="editFal = true" class="px-3 py-1.5 bg-indigo-50 text-indigo-800 font-bold rounded-xl text-xs hover:bg-indigo-100">
+                                    Completar Datos
+                                </button>
 
-                            <!-- Modal Edición Registro Civil -->
-                            <div x-show="editFal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 text-left">
-                                <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
-                                    <div class="flex justify-between items-center border-b pb-3">
-                                        <h3 class="font-bold text-base text-indigo-950">Ficha Registro Civil — {{ $fal->nombre_completo }}</h3>
-                                        <button @click="editFal = false" class="text-slate-400 font-bold">✕</button>
+                                <!-- Modal Edición Registro Civil -->
+                                <div x-show="editFal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 text-left">
+                                    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+                                        <div class="flex justify-between items-center border-b pb-3">
+                                            <h3 class="font-bold text-base text-indigo-950">Ficha Registro Civil — {{ $fal->nombre_completo }}</h3>
+                                            <button @click="editFal = false" class="text-slate-400 font-bold">✕</button>
+                                        </div>
+                                        <form method="POST" action="{{ route('fallecidos.update', $fal) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                            @csrf
+                                            @method('PUT')
+                                            <div>
+                                                <label class="font-semibold">Nombre Completo *</label>
+                                                <input type="text" name="nombre_completo" value="{{ $fal->nombre_completo }}" required class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">RUT</label>
+                                                <input type="text" name="rut" value="{{ $fal->rut }}" class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Fecha y Hora Defunción *</label>
+                                                <input type="datetime-local" name="fecha_fallecimiento" value="{{ $fal->fecha_fallecimiento->format('Y-m-d\TH:i') }}" required class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Lugar Fallecimiento *</label>
+                                                <input type="text" name="lugar_fallecimiento" value="{{ $fal->lugar_fallecimiento }}" required class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Comuna Defunción *</label>
+                                                <input type="text" name="comuna_defuncion" value="{{ $fal->comuna_defuncion }}" required class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Estado Civil (Reg. Civil)</label>
+                                                <input type="text" name="estado_civil" value="{{ $fal->estado_civil }}" placeholder="Casado(a) / Viudo(a)" class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Escolaridad (Reg. Civil)</label>
+                                                <input type="text" name="escolaridad" value="{{ $fal->escolaridad }}" placeholder="Media / Básica / Superior" class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">Profesión / Oficio (Reg. Civil)</label>
+                                                <input type="text" name="profesion" value="{{ $fal->profesion }}" class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div class="sm:col-span-2">
+                                                <label class="font-semibold">Causa Preliminar de Muerte</label>
+                                                <input type="text" name="causa_muerte_preliminar" value="{{ $fal->causa_muerte_preliminar }}" placeholder="Ej: Paro cardiorrespiratorio / En investigación SML" class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div class="flex items-center gap-2 pt-2">
+                                                <input type="hidden" name="intervencion_sml" value="0">
+                                                <input type="checkbox" id="sml_{{ $fal->id }}" name="intervencion_sml" value="1" {{ $fal->intervencion_sml ? 'checked' : '' }} class="rounded border-slate-300 text-indigo-700">
+                                                <label for="sml_{{ $fal->id }}" class="font-semibold text-amber-900">Intervención SML / Fiscalía</label>
+                                            </div>
+                                            <div>
+                                                <label class="font-semibold">N° Oficio Fiscalía / SML</label>
+                                                <input type="text" name="numero_oficio_fiscalia" value="{{ $fal->numero_oficio_fiscalia }}" placeholder="Ej: OF-SML-2026-..." class="w-full mt-1 rounded-xl border-slate-300">
+                                            </div>
+                                            <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
+                                                <button type="button" @click="editFal = false" class="px-4 py-2 bg-slate-200 rounded-xl font-semibold">Cancelar</button>
+                                                <button type="submit" class="px-5 py-2 bg-[#34287d] text-white rounded-xl font-bold">Guardar Ficha</button>
+                                            </div>
+                                        </form>
                                     </div>
-                                    <form method="POST" action="{{ route('fallecidos.update', $fal) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                                        @csrf
-                                        @method('PUT')
-                                        <div>
-                                            <label class="font-semibold">Nombre Completo *</label>
-                                            <input type="text" name="nombre_completo" value="{{ $fal->nombre_completo }}" required class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">RUT</label>
-                                            <input type="text" name="rut" value="{{ $fal->rut }}" class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Fecha y Hora Defunción *</label>
-                                            <input type="datetime-local" name="fecha_fallecimiento" value="{{ $fal->fecha_fallecimiento->format('Y-m-d\TH:i') }}" required class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Lugar Fallecimiento *</label>
-                                            <input type="text" name="lugar_fallecimiento" value="{{ $fal->lugar_fallecimiento }}" required class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Comuna Defunción *</label>
-                                            <input type="text" name="comuna_defuncion" value="{{ $fal->comuna_defuncion }}" required class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Estado Civil (Reg. Civil)</label>
-                                            <input type="text" name="estado_civil" value="{{ $fal->estado_civil }}" placeholder="Casado(a) / Viudo(a)" class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Escolaridad (Reg. Civil)</label>
-                                            <input type="text" name="escolaridad" value="{{ $fal->escolaridad }}" placeholder="Media / Básica / Superior" class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div>
-                                            <label class="font-semibold">Profesión / Oficio (Reg. Civil)</label>
-                                            <input type="text" name="profesion" value="{{ $fal->profesion }}" class="w-full mt-1 rounded-xl border-slate-300">
-                                        </div>
-                                        <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
-                                            <button type="button" @click="editFal = false" class="px-4 py-2 bg-slate-200 rounded-xl font-semibold">Cancelar</button>
-                                            <button type="submit" class="px-5 py-2 bg-[#34287d] text-white rounded-xl font-bold">Guardar Ficha</button>
-                                        </div>
-                                    </form>
                                 </div>
-                            </div>
+                            @else
+                                <span class="text-xs text-slate-400">Solo lectura</span>
+                            @endif
                         </td>
                     </tr>
                 @endforeach

@@ -9,6 +9,7 @@ use App\Models\Vehiculo;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class VehiculoController extends Controller
 {
@@ -18,10 +19,19 @@ class VehiculoController extends Controller
             $q->with('fallecido')->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])->orderBy('fecha_cortejo');
         }])->orderBy('patente')->get();
 
-        $expedientesActivos = Expediente::with(['fallecido', 'vehiculo', 'chofer', 'ayudante'])
+        $expedientesQuery = Expediente::with(['fallecido', 'vehiculo', 'chofer', 'ayudante'])
             ->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])
-            ->orderBy('fecha_cortejo')
-            ->get();
+            ->orderBy('fecha_cortejo');
+
+        $usuario = Auth::user();
+        if ($usuario && ! $usuario->tieneRol(['admin', 'coordinador', 'bodega'])) {
+            $expedientesQuery->where(function ($q) use ($usuario): void {
+                $q->where('chofer_id', $usuario->id)
+                    ->orWhere('ayudante_id', $usuario->id);
+            });
+        }
+
+        $expedientesActivos = $expedientesQuery->get();
 
         $personalActivo = User::with('rol')
             ->where('estado_usuario', 'HABILITADO')
@@ -111,11 +121,11 @@ class VehiculoController extends Controller
             }
         }
 
-        // Validar que el vehículo no esté en mantención ni solapado
+        // Validar que el vehículo no esté en mantención, inactivo ni solapado
         if (! empty($data['vehiculo_id'])) {
             $vehiculo = Vehiculo::findOrFail($data['vehiculo_id']);
-            if ($vehiculo->estado_vehiculo === 'MANTENCION') {
-                return back()->with('error', "El vehículo {$vehiculo->patente} se encuentra en MANTENCIÓN y no puede asignarse.");
+            if (in_array($vehiculo->estado_vehiculo, ['MANTENCION', 'INACTIVO'], true)) {
+                return back()->with('error', "El vehículo {$vehiculo->patente} se encuentra en {$vehiculo->estado_vehiculo} y no puede asignarse.");
             }
 
             $cortejo = Carbon::parse($expediente->fecha_cortejo);
@@ -128,30 +138,50 @@ class VehiculoController extends Controller
             if ($conflicto) {
                 return back()->with('error', "Conflicto horario: {$vehiculo->patente} ya está asignada a {$conflicto->folio} en ese horario.");
             }
-
-            $vehiculo->update(['estado_vehiculo' => 'EN_SERVICIO']);
         }
 
-        $expediente->update([
-            'vehiculo_id' => $data['vehiculo_id'] ?? null,
-            'chofer_id' => $data['chofer_id'] ?? null,
-            'ayudante_id' => $data['ayudante_id'] ?? null,
-        ]);
+        DB::transaction(function () use ($data, $expediente): void {
+            $vehiculoAnteriorId = $expediente->vehiculo_id ? (int) $expediente->vehiculo_id : null;
+            $vehiculoNuevoId = ! empty($data['vehiculo_id']) ? (int) $data['vehiculo_id'] : null;
 
-        BitacoraAuditoria::create([
-            'modulo' => 'Flota / Despacho Personal',
-            'tabla_afectada' => 'expedientes',
-            'registro_id' => $expediente->id,
-            'accion' => 'ASIGNACION_FLOTA_PERSONAL',
-            'valores_nuevos_json' => [
-                'folio' => $expediente->folio,
-                'vehiculo_id' => $data['vehiculo_id'] ?? null,
+            $expediente->update([
+                'vehiculo_id' => $vehiculoNuevoId,
                 'chofer_id' => $data['chofer_id'] ?? null,
                 'ayudante_id' => $data['ayudante_id'] ?? null,
-            ],
-            'ip_origen' => request()->ip(),
-            'usuario_id' => Auth::id(),
-        ]);
+            ]);
+
+            if ($vehiculoAnteriorId !== null && $vehiculoAnteriorId !== $vehiculoNuevoId) {
+                $tieneOtrosActivos = Expediente::where('id', '!=', $expediente->id)
+                    ->where('vehiculo_id', $vehiculoAnteriorId)
+                    ->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])
+                    ->exists();
+
+                if (! $tieneOtrosActivos) {
+                    Vehiculo::where('id', $vehiculoAnteriorId)
+                        ->where('estado_vehiculo', 'EN_SERVICIO')
+                        ->update(['estado_vehiculo' => 'DISPONIBLE']);
+                }
+            }
+
+            if ($vehiculoNuevoId !== null) {
+                Vehiculo::where('id', $vehiculoNuevoId)->update(['estado_vehiculo' => 'EN_SERVICIO']);
+            }
+
+            BitacoraAuditoria::create([
+                'modulo' => 'Flota / Despacho Personal',
+                'tabla_afectada' => 'expedientes',
+                'registro_id' => $expediente->id,
+                'accion' => 'ASIGNACION_FLOTA_PERSONAL',
+                'valores_nuevos_json' => [
+                    'folio' => $expediente->folio,
+                    'vehiculo_id' => $vehiculoNuevoId,
+                    'chofer_id' => $data['chofer_id'] ?? null,
+                    'ayudante_id' => $data['ayudante_id'] ?? null,
+                ],
+                'ip_origen' => request()->ip(),
+                'usuario_id' => Auth::id(),
+            ]);
+        });
 
         return back()->with('success', "Flota y personal asignados correctamente al expediente {$expediente->folio}.");
     }

@@ -180,8 +180,13 @@ class ExpedienteController extends Controller
             return back()->withInput()->with('error', 'La urna seleccionada no tiene stock disponible en Salón ni en Taller.');
         }
 
-        // 2. Validación Anti-Solapamiento de Flota (±3 horas alrededor del cortejo)
+        // 2. Validación de estado de vehículo y Anti-Solapamiento de Flota (±3 horas alrededor del cortejo)
         if (! empty($data['vehiculo_id'])) {
+            $vehiculo = Vehiculo::findOrFail($data['vehiculo_id']);
+            if (in_array($vehiculo->estado_vehiculo, ['MANTENCION', 'INACTIVO'], true)) {
+                return back()->withInput()->with('error', "El vehículo {$vehiculo->patente} no está disponible para servicio ({$vehiculo->estado_vehiculo}).");
+            }
+
             $cortejo = Carbon::parse($data['fecha_cortejo']);
             $conflicto = Expediente::where('vehiculo_id', $data['vehiculo_id'])
                 ->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])
@@ -238,7 +243,7 @@ class ExpedienteController extends Controller
                 $urna->update(['reservada_en_vida' => false]);
             }
 
-            $folio = 'EXP-'.date('Y').'-'.str_pad((string) (Expediente::withTrashed()->count() + 1), 4, '0', STR_PAD_LEFT);
+            $folio = $this->generarSiguienteFolio();
 
             MovimientoInventario::create([
                 'urna_id' => $urna->id,
@@ -344,7 +349,7 @@ class ExpedienteController extends Controller
             'fecha_inicio_velatorio' => 'required|date',
             'fecha_misa' => 'nullable|date',
             'lugar_misa' => 'nullable|string|max:180',
-            'fecha_cortejo' => 'required|date',
+            'fecha_cortejo' => 'required|date|after_or_equal:fecha_inicio_velatorio',
             'cementerio_destino' => 'required|string|max:150',
             'convenio_id' => 'nullable|exists:convenios_previsionales,id',
             'valor_uf_actual' => 'nullable|numeric|min:30000|max:60000',
@@ -352,8 +357,38 @@ class ExpedienteController extends Controller
             'motivo_cambio' => 'required|string|max:255',
         ]);
 
-        DB::transaction(function () use ($data, $expediente) {
-            $expediente->load(['urna', 'vehiculo', 'convenio', 'chofer', 'ayudante']);
+        // Validar disponibilidad de Chofer y Ayudante
+        foreach (['chofer_id', 'ayudante_id'] as $campoStaff) {
+            if (! empty($data[$campoStaff])) {
+                $staff = User::find($data[$campoStaff]);
+                if ($staff && $staff->en_vacaciones) {
+                    return back()->withInput()->with('error', "Bloqueo de Personal: {$staff->name} se encuentra en {$staff->tipo_ausencia} y no puede ser asignado.");
+                }
+            }
+        }
+
+        // Validar vehículo disponible y sin solapamiento horario (±3 hrs)
+        if (! empty($data['vehiculo_id'])) {
+            $vehiculoNuevo = Vehiculo::findOrFail($data['vehiculo_id']);
+            if (in_array($vehiculoNuevo->estado_vehiculo, ['MANTENCION', 'INACTIVO'], true)) {
+                return back()->withInput()->with('error', "El vehículo {$vehiculoNuevo->patente} no está disponible para servicio ({$vehiculoNuevo->estado_vehiculo}).");
+            }
+
+            $cortejo = Carbon::parse($data['fecha_cortejo']);
+            $conflicto = Expediente::where('id', '!=', $expediente->id)
+                ->where('vehiculo_id', $vehiculoNuevo->id)
+                ->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])
+                ->whereBetween('fecha_cortejo', [$cortejo->copy()->subHours(3), $cortejo->copy()->addHours(3)])
+                ->first();
+
+            if ($conflicto) {
+                return back()->withInput()->with('error', "Conflicto de Flota: La carroza seleccionada ya está asignada al expediente {$conflicto->folio} en ese bloque horario.");
+            }
+        }
+
+        $errorNegocio = DB::transaction(function () use ($data, $expediente): ?string {
+            $expediente->load(['cliente', 'urna', 'vehiculo', 'convenio', 'chofer', 'ayudante']);
+            $vehiculoAnteriorId = $expediente->vehiculo_id;
 
             $antes = [
                 'urna' => $expediente->urna->modelo ?? 'N/A',
@@ -365,9 +400,20 @@ class ExpedienteController extends Controller
                 'monto_total' => '$'.number_format($expediente->valor_total_servicio, 0, ',', '.'),
             ];
 
-            // Si cambió de Urna: devolver stock de la urna anterior y rebajar la nueva
+            // Si cambió de Urna: validar stock/reserva con bloqueo, devolver anterior y rebajar la nueva
             if ((int) $data['urna_id'] !== (int) $expediente->urna_id) {
-                $urnaAnterior = Urna::find($expediente->urna_id);
+                $urnaNueva = Urna::lockForUpdate()->findOrFail($data['urna_id']);
+                $rutCliente = trim((string) ($expediente->cliente?->rut ?? ''));
+
+                if ($urnaNueva->reservada_en_vida && strcasecmp(trim((string) $urnaNueva->rut_reserva_vida), $rutCliente) !== 0) {
+                    return "Bloqueo de Inventario: La urna {$urnaNueva->modelo} está reservada en vida para {$urnaNueva->nombre_reserva_vida} ({$urnaNueva->rut_reserva_vida}).";
+                }
+
+                if (($urnaNueva->stock_salon + $urnaNueva->stock_taller) <= 0) {
+                    return 'La urna seleccionada no tiene stock disponible en Salón ni en Taller.';
+                }
+
+                $urnaAnterior = Urna::lockForUpdate()->find($expediente->urna_id);
                 if ($urnaAnterior) {
                     $urnaAnterior->increment('stock_taller', 1);
                     MovimientoInventario::create([
@@ -381,18 +427,22 @@ class ExpedienteController extends Controller
                     ]);
                 }
 
-                $urnaNueva = Urna::findOrFail($data['urna_id']);
+                $origenDescuento = $urnaNueva->stock_salon > 0 ? 'Salón Calle Blanco' : 'Bodega Taller';
                 if ($urnaNueva->stock_salon > 0) {
                     $urnaNueva->decrement('stock_salon', 1);
                 } else {
                     $urnaNueva->decrement('stock_taller', 1);
                 }
 
+                if ($urnaNueva->reservada_en_vida) {
+                    $urnaNueva->update(['reservada_en_vida' => false]);
+                }
+
                 MovimientoInventario::create([
                     'urna_id' => $urnaNueva->id,
                     'tipo_movimiento' => 'REBAJA_VENTA',
                     'cantidad' => 1,
-                    'origen' => 'Salón / Taller',
+                    'origen' => $origenDescuento,
                     'destino' => "Expediente {$expediente->folio}",
                     'observacion' => "Cambio de urna en contrato ({$data['motivo_cambio']})",
                     'registrado_por_id' => Auth::id(),
@@ -422,6 +472,15 @@ class ExpedienteController extends Controller
                 'saldo_pendiente' => $nuevoSaldo,
             ]);
 
+            $vehiculoNuevoId = $data['vehiculo_id'] ?? null;
+            if ((int) $vehiculoAnteriorId !== (int) $vehiculoNuevoId) {
+                $this->liberarVehiculoSiSinActivos($vehiculoAnteriorId ? (int) $vehiculoAnteriorId : null, $expediente->id);
+
+                if ($vehiculoNuevoId && in_array($expediente->estado_expediente, ['ABIERTO', 'EN_PROCESO'], true)) {
+                    Vehiculo::where('id', $vehiculoNuevoId)->update(['estado_vehiculo' => 'EN_SERVICIO']);
+                }
+            }
+
             $expediente->refresh()->load(['urna', 'vehiculo', 'convenio']);
 
             $despues = [
@@ -445,7 +504,13 @@ class ExpedienteController extends Controller
                 'ip_origen' => request()->ip(),
                 'usuario_id' => Auth::id(),
             ]);
+
+            return null;
         });
+
+        if ($errorNegocio !== null) {
+            return back()->withInput()->with('error', $errorNegocio);
+        }
 
         return back()->with('success', "Contrato {$expediente->folio} modificado. El cambio quedó registrado en la Bitácora de Auditoría.");
     }
@@ -459,12 +524,12 @@ class ExpedienteController extends Controller
 
         $file = $request->file('archivo');
         $ruta = $file->store("expedientes/{$expediente->folio}", 'local');
-        $nombreOriginal = basename((string) $file->getClientOriginalName());
+        $nombreOriginal = $this->sanitizarNombreArchivo(basename((string) $file->getClientOriginalName()));
 
         DocumentoExpediente::create([
             'expediente_id' => $expediente->id,
             'tipo_documento' => $request->tipo_documento,
-            'nombre_archivo' => $nombreOriginal !== '' ? $nombreOriginal : 'documento.pdf',
+            'nombre_archivo' => $nombreOriginal,
             'ruta_s3' => $ruta,
             'validado' => true,
             'subido_por_id' => Auth::id(),
@@ -518,12 +583,28 @@ class ExpedienteController extends Controller
         $folio = $expediente->folio;
 
         DB::transaction(function () use ($expediente): void {
-            if ($expediente->vehiculo_id) {
-                Vehiculo::where('id', $expediente->vehiculo_id)->update(['estado_vehiculo' => 'DISPONIBLE']);
+            if ($expediente->estado_expediente !== 'ANULADO_INACTIVO' && $expediente->urna_id) {
+                $urna = Urna::lockForUpdate()->find($expediente->urna_id);
+                if ($urna) {
+                    $urna->increment('stock_taller', 1);
+                    MovimientoInventario::create([
+                        'urna_id' => $urna->id,
+                        'tipo_movimiento' => 'DEVOLUCION_ANULACION',
+                        'cantidad' => 1,
+                        'origen' => "Expediente {$expediente->folio}",
+                        'destino' => 'Bodega Taller',
+                        'observacion' => "Reingreso automático por anulación de {$expediente->folio}",
+                        'registrado_por_id' => Auth::id(),
+                    ]);
+                }
             }
+
+            $vehiculoId = $expediente->vehiculo_id ? (int) $expediente->vehiculo_id : null;
 
             $expediente->update(['estado_expediente' => 'ANULADO_INACTIVO']);
             $expediente->delete();
+
+            $this->liberarVehiculoSiSinActivos($vehiculoId, $expediente->id);
         });
 
         return redirect()->route('expedientes.index')
@@ -536,12 +617,33 @@ class ExpedienteController extends Controller
             'estado_expediente' => 'required|in:ABIERTO,EN_PROCESO,CERRADO,ANULADO_INACTIVO',
         ]);
 
-        $nuevoEstado = $request->estado_expediente;
-        $expediente->update(['estado_expediente' => $nuevoEstado]);
+        $nuevoEstado = (string) $request->estado_expediente;
 
-        if (in_array($nuevoEstado, ['CERRADO', 'ANULADO_INACTIVO']) && $expediente->vehiculo_id) {
-            Vehiculo::where('id', $expediente->vehiculo_id)->update(['estado_vehiculo' => 'DISPONIBLE']);
-        }
+        DB::transaction(function () use ($expediente, $nuevoEstado): void {
+            $estadoAnterior = $expediente->estado_expediente;
+
+            if ($nuevoEstado === 'ANULADO_INACTIVO' && $estadoAnterior !== 'ANULADO_INACTIVO' && $expediente->urna_id) {
+                $urna = Urna::lockForUpdate()->find($expediente->urna_id);
+                if ($urna) {
+                    $urna->increment('stock_taller', 1);
+                    MovimientoInventario::create([
+                        'urna_id' => $urna->id,
+                        'tipo_movimiento' => 'DEVOLUCION_ANULACION',
+                        'cantidad' => 1,
+                        'origen' => "Expediente {$expediente->folio}",
+                        'destino' => 'Bodega Taller',
+                        'observacion' => "Reingreso por anulación de {$expediente->folio}",
+                        'registrado_por_id' => Auth::id(),
+                    ]);
+                }
+            }
+
+            $expediente->update(['estado_expediente' => $nuevoEstado]);
+
+            if (in_array($nuevoEstado, ['CERRADO', 'ANULADO_INACTIVO'], true) && $expediente->vehiculo_id) {
+                $this->liberarVehiculoSiSinActivos((int) $expediente->vehiculo_id, $expediente->id);
+            }
+        });
 
         return back()->with('success', "Estado del expediente {$expediente->folio} actualizado a {$nuevoEstado}.");
     }
@@ -599,5 +701,68 @@ class ExpedienteController extends Controller
         if ((int) $expediente->chofer_id !== (int) $usuario->id && (int) $expediente->ayudante_id !== (int) $usuario->id) {
             abort(403, 'No tienes permisos para acceder a este expediente.');
         }
+    }
+
+    private function liberarVehiculoSiSinActivos(?int $vehiculoId, int $excluirExpedienteId): void
+    {
+        if (! $vehiculoId) {
+            return;
+        }
+
+        $tieneOtrosActivos = Expediente::where('id', '!=', $excluirExpedienteId)
+            ->where('vehiculo_id', $vehiculoId)
+            ->whereIn('estado_expediente', ['ABIERTO', 'EN_PROCESO'])
+            ->exists();
+
+        if (! $tieneOtrosActivos) {
+            Vehiculo::where('id', $vehiculoId)
+                ->where('estado_vehiculo', 'EN_SERVICIO')
+                ->update(['estado_vehiculo' => 'DISPONIBLE']);
+        }
+    }
+
+    private function generarSiguienteFolio(): string
+    {
+        $prefijo = 'EXP-'.date('Y').'-';
+        $ultimoFolio = Expediente::withTrashed()
+            ->where('folio', 'like', $prefijo.'%')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->value('folio');
+
+        $siguiente = 1;
+        if (is_string($ultimoFolio) && preg_match('/(\d+)$/', $ultimoFolio, $matches) === 1) {
+            $siguiente = ((int) $matches[1]) + 1;
+        } else {
+            $siguiente = Expediente::withTrashed()->count() + 1;
+        }
+
+        while (Expediente::withTrashed()->where('folio', $prefijo.str_pad((string) $siguiente, 4, '0', STR_PAD_LEFT))->exists()) {
+            $siguiente++;
+        }
+
+        return $prefijo.str_pad((string) $siguiente, 4, '0', STR_PAD_LEFT);
+    }
+
+    private function sanitizarNombreArchivo(string $nombreOriginal): string
+    {
+        $nombre = trim($nombreOriginal);
+        if ($nombre === '') {
+            return 'documento.pdf';
+        }
+
+        if (mb_strlen($nombre) <= 180) {
+            return $nombre;
+        }
+
+        $extension = pathinfo($nombre, PATHINFO_EXTENSION);
+        $base = pathinfo($nombre, PATHINFO_FILENAME);
+        if ($extension !== '') {
+            $sufijo = '.'.mb_substr($extension, 0, 15);
+
+            return mb_substr($base, 0, 180 - mb_strlen($sufijo)).$sufijo;
+        }
+
+        return mb_substr($nombre, 0, 180);
     }
 }

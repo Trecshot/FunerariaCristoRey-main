@@ -28,7 +28,7 @@ class AdministracionController extends Controller
             'rut' => 'required|string|max:15|unique:users,rut',
             'name' => 'required|string|max:120',
             'email' => 'required|email|unique:users,email',
-            'telefono' => 'nullable|string|max:25',
+            'telefono' => 'nullable|string|max:20',
             'rol_id' => 'required|exists:roles,id',
             'password' => ['required', 'string', Password::defaults()],
         ]);

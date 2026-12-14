@@ -28,6 +28,6 @@ class Fallecido extends Model
 
     public function expedientes()
     {
-        return $this->hasMany(Fallecido::class ? Expediente::class : Expediente::class, 'fallecido_id');
+        return $this->hasMany(Expediente::class, 'fallecido_id');
     }
 }

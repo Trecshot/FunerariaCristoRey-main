@@ -136,7 +136,9 @@
                 <h2 class="font-bold text-sm sm:text-base text-slate-800 flex items-center gap-2">
                     <span class="text-rose-600">▲</span> Servicios que requieren atención
                 </h2>
-                <a href="{{ route('expedientes.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todos →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                    <a href="{{ route('expedientes.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todos →</a>
+                @endif
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -194,7 +196,7 @@
                         <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">DOCUMENTOS</span>
                     </div>
                     <p class="text-xs font-semibold text-indigo-900">
-                        {{ $expDocumentos && $expDocumentos->fallecido->intervencion_sml ? 'Verificar Oficio Fiscalía (SML)' : 'Carpeta legal en revisión' }}
+                        {{ $expDocumentos && $expDocumentos->fallecido?->intervencion_sml ? 'Verificar Oficio Fiscalía (SML)' : 'Carpeta legal en revisión' }}
                     </p>
                     <p class="text-[11px] text-indigo-700">
                         🕒 {{ $expDocumentos ? 'Cortejo: ' . $expDocumentos->fecha_cortejo->format('d/m H:i') . ' hrs' : 'Sin pendientes' }}
@@ -209,7 +211,9 @@
                 <h2 class="font-bold text-sm sm:text-base text-slate-800 flex items-center gap-2">
                     <span>📅</span> Calendario operacional
                 </h2>
-                <a href="{{ route('calendario.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver calendario →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                    <a href="{{ route('calendario.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver calendario →</a>
+                @endif
             </div>
 
             <div class="space-y-2.5 text-xs">
@@ -268,7 +272,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 overflow-x-auto">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Últimos servicios registrados</h3>
-                <a href="{{ route('expedientes.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todos →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                    <a href="{{ route('expedientes.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todos →</a>
+                @endif
             </div>
             <table class="w-full text-xs text-left">
                 <thead class="text-slate-400 border-b border-slate-100">
@@ -281,11 +287,20 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($ultimosServicios as $srv)
+                        @php
+                            $puedeVerExpediente = Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas'])
+                                || (int) $srv->chofer_id === (int) Auth::id()
+                                || (int) $srv->ayudante_id === (int) Auth::id();
+                        @endphp
                         <tr>
                             <td class="py-2.5 font-bold text-indigo-900">
-                                <a href="{{ route('expedientes.show', $srv) }}" class="hover:underline">{{ $srv->folio }}</a>
+                                @if($puedeVerExpediente)
+                                    <a href="{{ route('expedientes.show', $srv) }}" class="hover:underline">{{ $srv->folio }}</a>
+                                @else
+                                    <span>{{ $srv->folio }}</span>
+                                @endif
                             </td>
-                            <td class="py-2.5 text-slate-700">{{ Str::limit($srv->fallecido->nombre_completo, 18) }}</td>
+                            <td class="py-2.5 text-slate-700">{{ Str::limit($srv->fallecido?->nombre_completo ?? 'Sin registro', 18) }}</td>
                             <td class="py-2.5">
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $srv->estado_expediente === 'CERRADO' ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800' }}">
                                     {{ \App\Support\Etiquetas::texto($srv->estado_expediente) }}
@@ -302,7 +317,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 overflow-x-auto">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Cobranzas pendientes</h3>
-                <a href="{{ route('cobranzas.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todas →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas']))
+                    <a href="{{ route('cobranzas.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver todas →</a>
+                @endif
             </div>
             <table class="w-full text-xs text-left">
                 <thead class="text-slate-400 border-b border-slate-100">
@@ -320,7 +337,7 @@
                         @endphp
                         <tr>
                             <td class="py-2.5 font-bold text-slate-800">{{ $cob->folio }}</td>
-                            <td class="py-2.5 text-slate-600">{{ Str::limit($cob->cliente->nombre_completo, 16) }}</td>
+                            <td class="py-2.5 text-slate-600">{{ Str::limit($cob->cliente?->nombre_completo ?? 'Sin registro', 16) }}</td>
                             <td class="py-2.5 font-bold text-slate-900">${{ number_format($cob->saldo_pendiente, 0, ',', '.') }}</td>
                             <td class="py-2.5 text-right">
                                 <span class="px-2 py-0.5 rounded font-bold {{ $badgeDias }}">{{ $cob->dias_atraso }} d</span>
@@ -337,7 +354,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 overflow-x-auto">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Stock crítico de urnas</h3>
-                <a href="{{ route('urnas.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver inventario →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'bodega']))
+                    <a href="{{ route('urnas.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver inventario →</a>
+                @endif
             </div>
             <table class="w-full text-xs text-left">
                 <thead class="text-slate-400 border-b border-slate-100">
@@ -374,7 +393,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 overflow-x-auto">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Actividad reciente</h3>
-                <a href="{{ route('bitacora.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver toda la actividad →</a>
+                @if(Auth::user()->tieneRol(['admin']))
+                    <a href="{{ route('bitacora.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver toda la actividad →</a>
+                @endif
             </div>
             <div class="space-y-2.5 text-xs">
                 @foreach($bitacora as $log)
@@ -393,7 +414,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Semáforo documental</h3>
-                <a href="{{ route('documentos.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver detalle →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas']))
+                    <a href="{{ route('documentos.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver detalle →</a>
+                @endif
             </div>
 
             <div class="space-y-3">
@@ -406,7 +429,9 @@
                             <p class="text-[11px] text-slate-500">Requiere acción inmediata (&lt; 3 hrs)</p>
                         </div>
                     </div>
-                    <a href="{{ route('expedientes.index', ['urgente_seremi' => 1]) }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                        <a href="{{ route('expedientes.index', ['urgente_seremi' => 1]) }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @endif
                 </div>
 
                 <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 border border-amber-100">
@@ -418,7 +443,9 @@
                             <p class="text-[11px] text-slate-500">Documentos incompletos</p>
                         </div>
                     </div>
-                    <a href="{{ route('expedientes.index') }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                        <a href="{{ route('expedientes.index') }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @endif
                 </div>
 
                 <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
@@ -430,7 +457,9 @@
                             <p class="text-[11px] text-slate-500">Sin observaciones legales</p>
                         </div>
                     </div>
-                    <a href="{{ route('expedientes.index') }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'finanzas']))
+                        <a href="{{ route('expedientes.index') }}" class="px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-50">Ver</a>
+                    @endif
                 </div>
             </div>
         </div>
@@ -439,7 +468,9 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 overflow-x-auto">
             <div class="flex items-center justify-between mb-3">
                 <h3 class="font-bold text-sm text-slate-800">Vehículos en servicio</h3>
-                <a href="{{ route('vehiculos.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver flota →</a>
+                @if(Auth::user()->tieneRol(['admin', 'coordinador', 'chofer', 'bodega']))
+                    <a href="{{ route('vehiculos.index') }}" class="text-xs font-semibold text-indigo-700 hover:underline">Ver flota →</a>
+                @endif
             </div>
             <table class="w-full text-xs text-left">
                 <thead class="text-slate-400 border-b border-slate-100">

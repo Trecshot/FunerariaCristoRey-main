@@ -39,7 +39,7 @@ class OperacionesController extends Controller
             $fin = $fechaBase->copy()->endOfWeek();
         }
 
-        $expedientes = Expediente::with(['fallecido', 'cliente', 'vehiculo', 'chofer', 'ayudante'])
+        $expedientesQuery = Expediente::with(['fallecido', 'cliente', 'vehiculo', 'chofer', 'ayudante'])
             ->where('estado_expediente', '!=', 'ANULADO_INACTIVO')
             ->where(function ($q) use ($inicio, $fin): void {
                 $q->whereBetween('fecha_instalacion', [$inicio, $fin])
@@ -47,19 +47,30 @@ class OperacionesController extends Controller
                     ->orWhereBetween('fecha_misa', [$inicio, $fin])
                     ->orWhereBetween('fecha_cortejo', [$inicio, $fin])
                     ->orWhereBetween('fecha_retiro_carroza', [$inicio, $fin]);
-            })
-            ->get();
+            });
+
+        if ($this->esSoloChofer()) {
+            $userId = Auth::id();
+            $expedientesQuery->where(function ($q) use ($userId): void {
+                $q->where('chofer_id', $userId)
+                    ->orWhere('ayudante_id', $userId);
+            });
+        }
+
+        $expedientes = $expedientesQuery->get();
 
         // Construir lista cronológica de todos los eventos operativos (Instalación, Velatorio, Misa, Funeral/Cremación, Retiro)
         $eventos = collect();
         foreach ($expedientes as $exp) {
+            $nombreFallecido = $exp->fallecido?->nombre_completo ?? 'Sin registro';
+
             if ($exp->fecha_instalacion) {
                 $eventos->push($this->formatearEventoCalendario(
                     $exp,
                     $exp->fecha_instalacion,
                     'INSTALACION',
                     'bg-violet-100 text-violet-900 border-violet-300',
-                    "Instalación — {$exp->fallecido->nombre_completo}",
+                    "Instalación — {$nombreFallecido}",
                     $exp->lugar_velatorio
                 ));
             }
@@ -70,7 +81,7 @@ class OperacionesController extends Controller
                     $exp->fecha_inicio_velatorio,
                     'VELATORIO',
                     'bg-indigo-100 text-indigo-900 border-indigo-300',
-                    "Inicio Velatorio — {$exp->fallecido->nombre_completo}",
+                    "Inicio Velatorio — {$nombreFallecido}",
                     $exp->lugar_velatorio
                 ));
             }
@@ -81,7 +92,7 @@ class OperacionesController extends Controller
                     $exp->fecha_misa,
                     'MISA',
                     'bg-sky-100 text-sky-900 border-sky-300',
-                    "Misa / Responso — {$exp->fallecido->nombre_completo}",
+                    "Misa / Responso — {$nombreFallecido}",
                     $exp->lugar_misa ?: $exp->lugar_velatorio
                 ));
             }
@@ -93,7 +104,7 @@ class OperacionesController extends Controller
                     $exp->fecha_cortejo,
                     $esCremacion ? 'CREMACION' : 'FUNERAL',
                     $esCremacion ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-rose-100 text-rose-900 border-rose-300',
-                    ($esCremacion ? 'Cremación' : 'Cortejo y Funeral')." — {$exp->fallecido->nombre_completo}",
+                    ($esCremacion ? 'Cremación' : 'Cortejo y Funeral')." — {$nombreFallecido}",
                     $exp->cementerio_destino
                 ));
             }
@@ -104,7 +115,7 @@ class OperacionesController extends Controller
                     $exp->fecha_retiro_carroza,
                     'TRASLADO',
                     'bg-emerald-100 text-emerald-900 border-emerald-300',
-                    "Retiro / Traslado — {$exp->fallecido->nombre_completo}",
+                    "Retiro / Traslado — {$nombreFallecido}",
                     $exp->cementerio_destino
                 ));
             }
@@ -128,7 +139,27 @@ class OperacionesController extends Controller
     public function clientes(Request $request): View
     {
         $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
-        $query = Cliente::with(['expedientes.fallecido', 'expedientes.convenio']);
+        $esSoloChofer = $this->esSoloChofer();
+        $userId = Auth::id();
+
+        $query = Cliente::with([
+            'expedientes' => function ($q) use ($esSoloChofer, $userId): void {
+                $q->with(['fallecido', 'convenio']);
+                if ($esSoloChofer) {
+                    $q->where(function ($sub) use ($userId): void {
+                        $sub->where('chofer_id', $userId)
+                            ->orWhere('ayudante_id', $userId);
+                    });
+                }
+            },
+        ]);
+
+        if ($esSoloChofer) {
+            $query->whereHas('expedientes', function ($q) use ($userId): void {
+                $q->where('chofer_id', $userId)
+                    ->orWhere('ayudante_id', $userId);
+            });
+        }
 
         if ($request->filled('buscar')) {
             $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
@@ -189,7 +220,27 @@ class OperacionesController extends Controller
     public function fallecidos(Request $request): View
     {
         $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
-        $query = Fallecido::with(['expedientes.cliente']);
+        $esSoloChofer = $this->esSoloChofer();
+        $userId = Auth::id();
+
+        $query = Fallecido::with([
+            'expedientes' => function ($q) use ($esSoloChofer, $userId): void {
+                $q->with('cliente');
+                if ($esSoloChofer) {
+                    $q->where(function ($sub) use ($userId): void {
+                        $sub->where('chofer_id', $userId)
+                            ->orWhere('ayudante_id', $userId);
+                    });
+                }
+            },
+        ]);
+
+        if ($esSoloChofer) {
+            $query->whereHas('expedientes', function ($q) use ($userId): void {
+                $q->where('chofer_id', $userId)
+                    ->orWhere('ayudante_id', $userId);
+            });
+        }
 
         if ($request->filled('buscar')) {
             $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
@@ -221,6 +272,12 @@ class OperacionesController extends Controller
             'numero_oficio_fiscalia' => 'nullable|string|max:60',
         ]);
 
+        $actualizarSml = $request->has('intervencion_sml');
+        $intervencionSml = $actualizarSml ? $request->boolean('intervencion_sml') : (bool) $fallecido->intervencion_sml;
+        $oficioFiscalia = $intervencionSml
+            ? ($request->exists('numero_oficio_fiscalia') ? ($data['numero_oficio_fiscalia'] ?? null) : $fallecido->numero_oficio_fiscalia)
+            : null;
+
         $fallecido->update([
             'rut' => $data['rut'] ?? null,
             'nombre_completo' => $data['nombre_completo'],
@@ -230,12 +287,21 @@ class OperacionesController extends Controller
             'escolaridad' => $data['escolaridad'] ?? null,
             'profesion' => $data['profesion'] ?? null,
             'estado_civil' => $data['estado_civil'] ?? null,
-            'causa_muerte_preliminar' => $data['causa_muerte_preliminar'] ?? null,
-            'intervencion_sml' => $request->boolean('intervencion_sml'),
-            'numero_oficio_fiscalia' => $request->boolean('intervencion_sml') ? ($data['numero_oficio_fiscalia'] ?? null) : null,
+            'causa_muerte_preliminar' => $request->exists('causa_muerte_preliminar')
+                ? ($data['causa_muerte_preliminar'] ?? null)
+                : $fallecido->causa_muerte_preliminar,
+            'intervencion_sml' => $intervencionSml,
+            'numero_oficio_fiscalia' => $oficioFiscalia,
         ]);
 
         return back()->with('success', "Ficha de Registro Civil de {$fallecido->nombre_completo} actualizada.");
+    }
+
+    private function esSoloChofer(): bool
+    {
+        $usuario = Auth::user();
+
+        return $usuario !== null && ! $usuario->tieneRol(['admin', 'coordinador', 'finanzas']);
     }
 
     /**

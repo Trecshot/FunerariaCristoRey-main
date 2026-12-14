@@ -105,22 +105,19 @@ class DashboardController extends Controller
             $mesesLabels[] = ucfirst($fecha->locale('es')->isoFormat('MMM'));
             $mesesValores[] = (int) ($conteosPorMes[$fecha->format('Y-m')] ?? 0);
         }
-        if (array_sum($mesesValores) <= 3) {
-            $mesesValores[5] = max(1, $mesesValores[5]);
-        }
 
-        // 4. Servicios por tipo de convenio en una sola agregación SQL (sin cargar toda la tabla)
+        // 4. Servicios por tipo de convenio en una sola agregación SQL mutuamente excluyente
         $convRow = DB::table('expedientes')
             ->leftJoin('convenios_previsionales', 'expedientes.convenio_id', '=', 'convenios_previsionales.id')
             ->whereNull('expedientes.deleted_at')
             ->where('expedientes.estado_expediente', '!=', 'ANULADO_INACTIVO')
             ->selectRaw(
                 "COUNT(*) AS total,
-                 SUM(CASE WHEN UPPER(COALESCE(convenios_previsionales.nombre, '')) LIKE '%IPS%' THEN 1 ELSE 0 END) AS ips,
-                 SUM(CASE WHEN UPPER(COALESCE(convenios_previsionales.nombre, '')) LIKE '%AFP%' THEN 1 ELSE 0 END) AS afp,
-                 SUM(CASE WHEN UPPER(COALESCE(convenios_previsionales.nombre, '')) LIKE '%DIPRECA%' THEN 1 ELSE 0 END) AS dipreca,
-                 SUM(CASE WHEN UPPER(COALESCE(convenios_previsionales.nombre, '')) LIKE '%CAPREDENA%' THEN 1 ELSE 0 END) AS capredena,
-                 SUM(CASE WHEN expedientes.convenio_id IS NULL OR UPPER(COALESCE(convenios_previsionales.nombre, '')) LIKE '%PARTICULAR%' THEN 1 ELSE 0 END) AS particular"
+                 SUM(CASE WHEN convenios_previsionales.tipo = 'IPS' THEN 1 ELSE 0 END) AS ips,
+                 SUM(CASE WHEN convenios_previsionales.tipo = 'AFP' THEN 1 ELSE 0 END) AS afp,
+                 SUM(CASE WHEN convenios_previsionales.tipo = 'FFAA_ORDEN' THEN 1 ELSE 0 END) AS ffaa_orden,
+                 SUM(CASE WHEN convenios_previsionales.tipo = 'SINDICATO' THEN 1 ELSE 0 END) AS sindicato,
+                 SUM(CASE WHEN expedientes.convenio_id IS NULL OR convenios_previsionales.tipo = 'PARTICULAR' THEN 1 ELSE 0 END) AS particular"
             )
             ->first();
 
@@ -128,8 +125,8 @@ class DashboardController extends Controller
         $conveniosStats = [
             'IPS' => (int) ($convRow->ips ?? 0),
             'AFP' => (int) ($convRow->afp ?? 0),
-            'Dipreca' => (int) ($convRow->dipreca ?? 0),
-            'Capredena' => (int) ($convRow->capredena ?? 0),
+            'Dipreca / Capredena' => (int) ($convRow->ffaa_orden ?? 0),
+            'Sindicato / Empresa' => (int) ($convRow->sindicato ?? 0),
             'Particular' => (int) ($convRow->particular ?? 0),
         ];
 
