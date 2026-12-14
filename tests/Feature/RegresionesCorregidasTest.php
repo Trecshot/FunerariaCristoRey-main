@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Cliente;
 use App\Models\ConvenioPrevisional;
 use App\Models\DocumentoExpediente;
 use App\Models\Expediente;
@@ -10,6 +11,7 @@ use App\Models\Urna;
 use App\Models\User;
 use App\Models\Vehiculo;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\PoblacionDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -359,5 +361,28 @@ class RegresionesCorregidasTest extends TestCase
             ->assertSee('value="CARNET_FALLECIDO"', false)
             ->assertSee('value="HOJA_MEDIDAS_CEMENTERIO"', false)
             ->assertSee('value="OTRO"', false);
+    }
+
+    public function test_poblacion_demo_seeder_is_idempotent_and_populates_all_modules(): void
+    {
+        $this->seed(PoblacionDemoSeeder::class);
+        $totalExpedientes = Expediente::count();
+        $totalClientes = Cliente::count();
+        $totalFallecidos = Fallecido::count();
+
+        // Ejecutar segunda vez no debe duplicar registros
+        $this->seed(PoblacionDemoSeeder::class);
+
+        $this->assertSame($totalExpedientes, Expediente::count());
+        $this->assertSame($totalClientes, Cliente::count());
+        $this->assertSame($totalFallecidos, Fallecido::count());
+        $this->assertGreaterThanOrEqual(8, $totalExpedientes);
+
+        $this->actingAs($this->admin)->get('/calendario')->assertOk()->assertDontSee('0 actividad(es) programada(s)');
+        $this->actingAs($this->admin)->get('/clientes')->assertOk()->assertSee('Carlos Alberto Sepúlveda Morales');
+        $this->actingAs($this->admin)->get('/fallecidos')->assertOk()->assertSee('Elena del Carmen Morales Vera');
+        $this->actingAs($this->admin)->get('/bodega')->assertOk()->assertSee('Guía despacho #SJ-4821');
+        $this->actingAs($this->admin)->get('/cobranzas')->assertOk()->assertSee('EXP-2026-0007');
+        $this->actingAs($this->admin)->get('/dashboard')->assertOk();
     }
 }
