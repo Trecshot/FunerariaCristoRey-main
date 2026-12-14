@@ -15,12 +15,19 @@ use Illuminate\Support\Facades\Route;
 // Rutas Públicas (Portal de Familias y Libro de Condolencias sin precios)
 Route::get('/', [PortalPublicoController::class, 'catalogo'])->name('home');
 Route::get('/catalogo', [PortalPublicoController::class, 'catalogo'])->name('publico.catalogo');
-Route::get('/memorial/{folio}', [PortalPublicoController::class, 'memorial'])->name('publico.memorial');
-Route::post('/memorial/{folio}/condolencia', [PortalPublicoController::class, 'guardarCondolencia'])->name('publico.condolencia.store');
+Route::get('/memorial/{folio}', [PortalPublicoController::class, 'memorial'])
+    ->where('folio', '[A-Za-z0-9\-]+')
+    ->name('publico.memorial');
+Route::post('/memorial/{folio}/condolencia', [PortalPublicoController::class, 'guardarCondolencia'])
+    ->where('folio', '[A-Za-z0-9\-]+')
+    ->middleware('throttle:10,1')
+    ->name('publico.condolencia.store');
 
 // Rutas Autenticadas con RBAC
 Route::middleware(['auth'])->group(function () {
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+        ->middleware('role:admin,coordinador,bodega,chofer,finanzas')
+        ->name('dashboard');
 
     // Delegación y Gestión de Personal (Solo Administrador / Gerente)
     Route::patch('/usuarios/{user}/delegacion', [DashboardController::class, 'actualizarDelegacion'])
@@ -61,7 +68,9 @@ Route::middleware(['auth'])->group(function () {
     // Módulo de Expedientes, Calendario, Clientes y Fallecidos
     Route::middleware('role:admin,coordinador,chofer,finanzas')->group(function () {
         Route::get('/expedientes', [ExpedienteController::class, 'index'])->name('expedientes.index');
-        Route::get('/api/clientes/buscar', [ExpedienteController::class, 'buscarCliente'])->name('clientes.buscar');
+        Route::get('/api/clientes/buscar', [ExpedienteController::class, 'buscarCliente'])
+            ->middleware(['role:admin,coordinador', 'throttle:30,1'])
+            ->name('clientes.buscar');
         Route::post('/expedientes', [ExpedienteController::class, 'store'])
             ->middleware('role:admin,coordinador')
             ->name('expedientes.store');
@@ -72,20 +81,28 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/expedientes/{expediente}', [ExpedienteController::class, 'destroy'])
             ->middleware('role:admin,coordinador')
             ->name('expedientes.destroy');
-        Route::post('/expedientes/{expediente}/documentos', [ExpedienteController::class, 'subirDocumento'])->name('expedientes.documentos.store');
+        Route::post('/expedientes/{expediente}/documentos', [ExpedienteController::class, 'subirDocumento'])
+            ->middleware('role:admin,coordinador')
+            ->name('expedientes.documentos.store');
         Route::get('/documentos/{documento}/ver', [ExpedienteController::class, 'verDocumento'])->name('documentos.ver');
-        Route::patch('/expedientes/{expediente}/estado', [ExpedienteController::class, 'cambiarEstado'])->name('expedientes.estado');
+        Route::patch('/expedientes/{expediente}/estado', [ExpedienteController::class, 'cambiarEstado'])
+            ->middleware('role:admin,coordinador')
+            ->name('expedientes.estado');
         Route::get('/expedientes/{expediente}/contrato-pdf', [ExpedienteController::class, 'contratoPdf'])->name('expedientes.contrato-pdf');
 
         // Submódulos de Operaciones (Calendario, Clientes y Fallecidos)
         Route::get('/calendario', [OperacionesController::class, 'calendario'])->name('calendario.index');
         Route::get('/clientes', [OperacionesController::class, 'clientes'])->name('clientes.index');
-        Route::post('/clientes', [OperacionesController::class, 'storeCliente'])->name('clientes.store');
+        Route::post('/clientes', [OperacionesController::class, 'storeCliente'])
+            ->middleware('role:admin,coordinador')
+            ->name('clientes.store');
         Route::delete('/clientes/{cliente}', [OperacionesController::class, 'destroyCliente'])
             ->middleware('role:admin,coordinador')
             ->name('clientes.destroy');
         Route::get('/fallecidos', [OperacionesController::class, 'fallecidos'])->name('fallecidos.index');
-        Route::put('/fallecidos/{fallecido}', [OperacionesController::class, 'updateFallecido'])->name('fallecidos.update');
+        Route::put('/fallecidos/{fallecido}', [OperacionesController::class, 'updateFallecido'])
+            ->middleware('role:admin,coordinador')
+            ->name('fallecidos.update');
     });
 
     // Módulo Financiero, Cobranzas 10/20/30+ y Convenios IPS / AFP
@@ -103,7 +120,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Módulo de Documentos Digitales, Centro PDF y Condolencias
-    Route::middleware('role:admin,coordinador,finanzas,bodega')->group(function () {
+    Route::middleware('role:admin,coordinador,finanzas')->group(function () {
         Route::get('/documentos', [DocumentoController::class, 'index'])->name('documentos.index');
         Route::delete('/documentos/{documento}', [DocumentoController::class, 'destroy'])
             ->middleware('role:admin,coordinador')
@@ -126,10 +143,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/roles', [AdministracionController::class, 'roles'])->name('roles.index');
         Route::get('/bitacora', [AdministracionController::class, 'bitacora'])->name('bitacora.index');
         Route::get('/notificaciones', [AdministracionController::class, 'notificaciones'])->name('notificaciones.index');
+        Route::get('/configuracion', [AdministracionController::class, 'configuracion'])->name('configuracion.index');
     });
-
-    // Configuración General
-    Route::get('/configuracion', [AdministracionController::class, 'configuracion'])->name('configuracion.index');
 
     // Perfil Breeze
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

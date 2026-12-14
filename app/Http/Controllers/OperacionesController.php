@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Cliente;
 use App\Models\Expediente;
 use App\Models\Fallecido;
+use App\Support\SqlHelper;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,14 @@ class OperacionesController extends Controller
     public function calendario(Request $request)
     {
         $vista = $request->get('vista', 'semana');
-        $fechaBase = $request->filled('fecha') ? Carbon::parse($request->fecha) : now();
+        $fechaBase = now();
+        if ($request->filled('fecha')) {
+            try {
+                $fechaBase = Carbon::parse((string) $request->query('fecha'));
+            } catch (\Throwable) {
+                $fechaBase = now();
+            }
+        }
 
         if ($vista === 'dia') {
             $inicio = $fechaBase->copy()->startOfDay();
@@ -46,74 +54,59 @@ class OperacionesController extends Controller
         $eventos = collect();
         foreach ($expedientes as $exp) {
             if ($exp->fecha_instalacion) {
-                $eventos->push([
-                    'fecha' => $exp->fecha_instalacion,
-                    'tipo' => 'INSTALACION',
-                    'color' => 'bg-violet-100 text-violet-900 border-violet-300',
-                    'titulo' => "Instalación — {$exp->fallecido->nombre_completo}",
-                    'lugar' => $exp->lugar_velatorio,
-                    'folio' => $exp->folio,
-                    'expediente_id' => $exp->id,
-                    'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
-                    'chofer' => $exp->chofer->name ?? 'Pendiente',
-                ]);
+                $eventos->push($this->formatearEventoCalendario(
+                    $exp,
+                    $exp->fecha_instalacion,
+                    'INSTALACION',
+                    'bg-violet-100 text-violet-900 border-violet-300',
+                    "Instalación — {$exp->fallecido->nombre_completo}",
+                    $exp->lugar_velatorio
+                ));
             }
 
             if ($exp->fecha_inicio_velatorio) {
-                $eventos->push([
-                    'fecha' => $exp->fecha_inicio_velatorio,
-                    'tipo' => 'VELATORIO',
-                    'color' => 'bg-indigo-100 text-indigo-900 border-indigo-300',
-                    'titulo' => "Inicio Velatorio — {$exp->fallecido->nombre_completo}",
-                    'lugar' => $exp->lugar_velatorio,
-                    'folio' => $exp->folio,
-                    'expediente_id' => $exp->id,
-                    'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
-                    'chofer' => $exp->chofer->name ?? 'Pendiente',
-                ]);
+                $eventos->push($this->formatearEventoCalendario(
+                    $exp,
+                    $exp->fecha_inicio_velatorio,
+                    'VELATORIO',
+                    'bg-indigo-100 text-indigo-900 border-indigo-300',
+                    "Inicio Velatorio — {$exp->fallecido->nombre_completo}",
+                    $exp->lugar_velatorio
+                ));
             }
 
             if ($exp->fecha_misa) {
-                $eventos->push([
-                    'fecha' => $exp->fecha_misa,
-                    'tipo' => 'MISA',
-                    'color' => 'bg-sky-100 text-sky-900 border-sky-300',
-                    'titulo' => "Misa / Responso — {$exp->fallecido->nombre_completo}",
-                    'lugar' => $exp->lugar_misa ?: $exp->lugar_velatorio,
-                    'folio' => $exp->folio,
-                    'expediente_id' => $exp->id,
-                    'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
-                    'chofer' => $exp->chofer->name ?? 'Pendiente',
-                ]);
+                $eventos->push($this->formatearEventoCalendario(
+                    $exp,
+                    $exp->fecha_misa,
+                    'MISA',
+                    'bg-sky-100 text-sky-900 border-sky-300',
+                    "Misa / Responso — {$exp->fallecido->nombre_completo}",
+                    $exp->lugar_misa ?: $exp->lugar_velatorio
+                ));
             }
 
             if ($exp->fecha_cortejo) {
                 $esCremacion = $exp->tipo_servicio === 'CREMACION';
-                $eventos->push([
-                    'fecha' => $exp->fecha_cortejo,
-                    'tipo' => $esCremacion ? 'CREMACION' : 'FUNERAL',
-                    'color' => $esCremacion ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-rose-100 text-rose-900 border-rose-300',
-                    'titulo' => ($esCremacion ? 'Cremación' : 'Cortejo y Funeral')." — {$exp->fallecido->nombre_completo}",
-                    'lugar' => $exp->cementerio_destino,
-                    'folio' => $exp->folio,
-                    'expediente_id' => $exp->id,
-                    'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
-                    'chofer' => $exp->chofer->name ?? 'Pendiente',
-                ]);
+                $eventos->push($this->formatearEventoCalendario(
+                    $exp,
+                    $exp->fecha_cortejo,
+                    $esCremacion ? 'CREMACION' : 'FUNERAL',
+                    $esCremacion ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-rose-100 text-rose-900 border-rose-300',
+                    ($esCremacion ? 'Cremación' : 'Cortejo y Funeral')." — {$exp->fallecido->nombre_completo}",
+                    $exp->cementerio_destino
+                ));
             }
 
             if ($exp->fecha_retiro_carroza) {
-                $eventos->push([
-                    'fecha' => $exp->fecha_retiro_carroza,
-                    'tipo' => 'TRASLADO',
-                    'color' => 'bg-emerald-100 text-emerald-900 border-emerald-300',
-                    'titulo' => "Retiro / Traslado — {$exp->fallecido->nombre_completo}",
-                    'lugar' => $exp->cementerio_destino,
-                    'folio' => $exp->folio,
-                    'expediente_id' => $exp->id,
-                    'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
-                    'chofer' => $exp->chofer->name ?? 'Pendiente',
-                ]);
+                $eventos->push($this->formatearEventoCalendario(
+                    $exp,
+                    $exp->fecha_retiro_carroza,
+                    'TRASLADO',
+                    'bg-emerald-100 text-emerald-900 border-emerald-300',
+                    "Retiro / Traslado — {$exp->fallecido->nombre_completo}",
+                    $exp->cementerio_destino
+                ));
             }
         }
 
@@ -138,7 +131,7 @@ class OperacionesController extends Controller
         $query = Cliente::with(['expedientes.fallecido', 'expedientes.convenio']);
 
         if ($request->filled('buscar')) {
-            $term = '%'.trim((string) $request->buscar).'%';
+            $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
             $query->where(function ($q) use ($term, $like): void {
                 $q->where('rut', $like, $term)
                     ->orWhere('nombre_completo', $like, $term)
@@ -199,7 +192,7 @@ class OperacionesController extends Controller
         $query = Fallecido::with(['expedientes.cliente']);
 
         if ($request->filled('buscar')) {
-            $term = '%'.trim((string) $request->buscar).'%';
+            $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
             $query->where(function ($q) use ($term, $like): void {
                 $q->where('rut', $like, $term)
                     ->orWhere('nombre_completo', $like, $term)
@@ -243,5 +236,29 @@ class OperacionesController extends Controller
         ]);
 
         return back()->with('success', "Ficha de Registro Civil de {$fallecido->nombre_completo} actualizada.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatearEventoCalendario(
+        Expediente $exp,
+        Carbon $fecha,
+        string $tipo,
+        string $color,
+        string $titulo,
+        string $lugar
+    ): array {
+        return [
+            'fecha' => $fecha,
+            'tipo' => $tipo,
+            'color' => $color,
+            'titulo' => $titulo,
+            'lugar' => $lugar,
+            'folio' => $exp->folio,
+            'expediente' => $exp,
+            'vehiculo' => $exp->vehiculo->patente ?? 'Sin asignar',
+            'chofer' => $exp->chofer->name ?? 'Pendiente',
+        ];
     }
 }

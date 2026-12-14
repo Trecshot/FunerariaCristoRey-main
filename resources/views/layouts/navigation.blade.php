@@ -113,7 +113,7 @@
         @endif
 
         <!-- Grupo 4: Documentos -->
-        @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas', 'bodega']))
+        @if(Auth::user()->tieneRol(['admin', 'coordinador', 'finanzas']))
             <div class="pt-1">
                 <button type="button" @click="openDoc = !openDoc" class="w-full flex items-center justify-between px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-indigo-300 hover:text-white">
                     <span class="flex items-center gap-2">
@@ -159,12 +159,12 @@
                     </a>
                 </div>
             </div>
-        @endif
 
-        <a href="{{ route('configuracion.index') }}" class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs text-indigo-200 hover:bg-white/10 hover:text-white mt-2">
-            <span>🔧</span>
-            <span>Configuración</span>
-        </a>
+            <a href="{{ route('configuracion.index') }}" class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs text-indigo-200 hover:bg-white/10 hover:text-white mt-2">
+                <span>🔧</span>
+                <span>Configuración</span>
+            </a>
+        @endif
 
         <a href="{{ route('publico.catalogo') }}" target="_blank" class="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs text-emerald-300 hover:bg-white/10 mt-1">
             <span>🌐</span>

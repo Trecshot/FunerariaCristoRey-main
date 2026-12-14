@@ -3,14 +3,16 @@
 namespace App\Models;
 
 use App\Traits\Auditable;
+use App\Traits\HashedRouteKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Urna extends Model
 {
-    use SoftDeletes, Auditable;
+    use Auditable, HashedRouteKey, SoftDeletes;
 
     protected $table = 'urnas';
+
     protected $fillable = [
         'codigo_sku', 'modelo', 'descripcion', 'categoria_tamano',
         'acabado_tallado', 'color', 'largo_cm', 'ancho_cm', 'alto_cm',

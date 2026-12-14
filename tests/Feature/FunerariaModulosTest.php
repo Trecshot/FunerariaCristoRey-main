@@ -45,13 +45,15 @@ class FunerariaModulosTest extends TestCase
         $this->get('/catalogo')->assertOk();
         $this->get('/memorial/EXP-2026-0001')->assertOk();
 
+        $expediente = Expediente::firstOrFail();
+
         $viewsByRoute = [
             '/dashboard' => 'dashboard',
             '/urnas' => 'urnas.index',
             '/bodega' => 'urnas.bodega',
             '/vehiculos' => 'vehiculos.index',
             '/expedientes' => 'expedientes.index',
-            '/expedientes/1' => 'expedientes.show',
+            route('expedientes.show', $expediente, false) => 'expedientes.show',
             '/calendario' => 'operaciones.calendario',
             '/clientes' => 'operaciones.clientes',
             '/fallecidos' => 'operaciones.fallecidos',
@@ -83,11 +85,11 @@ class FunerariaModulosTest extends TestCase
         $abono = AbonoPago::firstOrFail();
 
         $pdfRoutes = [
-            "/urnas/{$urna->id}/hoja-medidas",
-            "/expedientes/{$expediente->id}/contrato-pdf",
-            "/finanzas/comprobantes/{$abono->id}/pdf",
-            "/convenios/{$expediente->id}/pdf",
-            "/condolencias/{$expediente->id}/pdf",
+            route('urnas.hoja-medidas', $urna, false),
+            route('expedientes.contrato-pdf', $expediente, false),
+            route('finanzas.comprobante-pdf', $abono, false),
+            route('convenios.pdf', $expediente, false),
+            route('condolencias.pdf', $expediente, false),
         ];
 
         foreach ($pdfRoutes as $uri) {
@@ -125,7 +127,7 @@ class FunerariaModulosTest extends TestCase
         $expediente = Expediente::firstOrFail();
 
         $this->actingAs($this->admin)
-            ->patch("/vehiculos/{$vehiculo->id}/estado", [
+            ->patch(route('vehiculos.estado', $vehiculo, false), [
                 'estado_vehiculo' => 'MANTENCION',
                 'kilometraje' => 60000,
             ])
@@ -141,7 +143,7 @@ class FunerariaModulosTest extends TestCase
 
         // Vehículo en mantención debe bloquear asignación
         $this->actingAs($this->admin)
-            ->patch("/vehiculos/asignar/{$expediente->id}", [
+            ->patch(route('vehiculos.asignar', $expediente, false), [
                 'vehiculo_id' => $vehiculo->id,
                 'chofer_id' => $this->chofer->id,
             ])
@@ -152,7 +154,7 @@ class FunerariaModulosTest extends TestCase
         $vehiculo->update(['estado_vehiculo' => 'DISPONIBLE']);
 
         $this->actingAs($this->admin)
-            ->patch("/vehiculos/asignar/{$expediente->id}", [
+            ->patch(route('vehiculos.asignar', $expediente, false), [
                 'vehiculo_id' => $vehiculo->id,
                 'chofer_id' => $this->chofer->id,
             ])
@@ -179,51 +181,51 @@ class FunerariaModulosTest extends TestCase
         ])->assertRedirect();
 
         $clienteLibre = Cliente::where('rut', '19.555.444-3')->firstOrFail();
-        $this->actingAs($this->admin)->delete("/clientes/{$clienteLibre->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('clientes.destroy', $clienteLibre, false))->assertRedirect();
         $this->assertSoftDeleted('clientes', ['id' => $clienteLibre->id]);
 
         // Cliente con expediente activo está protegido
         $clienteActivo = Expediente::firstOrFail()->cliente;
-        $this->actingAs($this->admin)->delete("/clientes/{$clienteActivo->id}")->assertSessionHas('error');
+        $this->actingAs($this->admin)->delete(route('clientes.destroy', $clienteActivo, false))->assertSessionHas('error');
         $this->assertNotSoftDeleted('clientes', ['id' => $clienteActivo->id]);
 
         // Urna sin uso puede darse de baja; urna reservada en vida está protegida
         $urnaReservada = Urna::where('reservada_en_vida', true)->firstOrFail();
-        $this->actingAs($this->admin)->delete("/urnas/{$urnaReservada->id}")->assertSessionHas('error');
+        $this->actingAs($this->admin)->delete(route('urnas.destroy', $urnaReservada, false))->assertSessionHas('error');
         $this->assertNotSoftDeleted('urnas', ['id' => $urnaReservada->id]);
 
         $urnaLibre = Urna::where('codigo_sku', 'URN-XL-004')->firstOrFail();
-        $this->actingAs($this->admin)->delete("/urnas/{$urnaLibre->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('urnas.destroy', $urnaLibre, false))->assertRedirect();
         $this->assertSoftDeleted('urnas', ['id' => $urnaLibre->id]);
 
         // Vehículo disponible puede retirarse; vehículo EN_SERVICIO está protegido
         $vehEnServicio = Vehiculo::where('estado_vehiculo', 'EN_SERVICIO')->firstOrFail();
-        $this->actingAs($this->admin)->delete("/vehiculos/{$vehEnServicio->id}")->assertSessionHas('error');
+        $this->actingAs($this->admin)->delete(route('vehiculos.destroy', $vehEnServicio, false))->assertSessionHas('error');
         $this->assertNotSoftDeleted('vehiculos', ['id' => $vehEnServicio->id]);
 
         $vehLibre = Vehiculo::where('estado_vehiculo', 'DISPONIBLE')->firstOrFail();
-        $this->actingAs($this->admin)->delete("/vehiculos/{$vehLibre->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('vehiculos.destroy', $vehLibre, false))->assertRedirect();
         $this->assertSoftDeleted('vehiculos', ['id' => $vehLibre->id]);
 
         // Convenio sin expedientes activos puede eliminarse
         $convenioLibre = ConvenioPrevisional::where('tipo', 'PARTICULAR')->firstOrFail();
-        $this->actingAs($this->admin)->delete("/convenios/{$convenioLibre->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('convenios.destroy', $convenioLibre, false))->assertRedirect();
         $this->assertSoftDeleted('convenios_previsionales', ['id' => $convenioLibre->id]);
 
         // Condolencia y Documento pueden eliminarse
         $condolencia = Condolencia::firstOrFail();
-        $this->actingAs($this->admin)->delete("/condolencias/{$condolencia->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('condolencias.destroy', $condolencia, false))->assertRedirect();
         $this->assertDatabaseMissing('condolencias', ['id' => $condolencia->id]);
 
         $documento = DocumentoExpediente::firstOrFail();
-        $this->actingAs($this->admin)->delete("/documentos/{$documento->id}")->assertRedirect();
+        $this->actingAs($this->admin)->delete(route('documentos.destroy', $documento, false))->assertRedirect();
         $this->assertSoftDeleted('documentos_expediente', ['id' => $documento->id]);
 
         // Expediente se anula, libera vehículo y registra ELIMINACION en bitácora
         $expediente = Expediente::firstOrFail();
         $vehiculoAsignadoId = $expediente->vehiculo_id;
 
-        $this->actingAs($this->admin)->delete("/expedientes/{$expediente->id}")->assertRedirect(route('expedientes.index'));
+        $this->actingAs($this->admin)->delete(route('expedientes.destroy', $expediente, false))->assertRedirect(route('expedientes.index'));
         $this->assertSoftDeleted('expedientes', ['id' => $expediente->id]);
         $this->assertSame('DISPONIBLE', Vehiculo::find($vehiculoAsignadoId)?->estado_vehiculo);
         $this->assertTrue(
@@ -247,7 +249,7 @@ class FunerariaModulosTest extends TestCase
         ]);
 
         $this->actingAs($this->admin)
-            ->get("/documentos/{$docMalicioso->id}/ver")
+            ->get(route('documentos.ver', $docMalicioso, false))
             ->assertForbidden();
     }
 
@@ -287,11 +289,12 @@ class FunerariaModulosTest extends TestCase
             'PostgreSQL',
         ];
 
+        $expediente = Expediente::firstOrFail();
         $pages = [
             '/',
             '/dashboard',
             '/expedientes',
-            '/expedientes/1',
+            route('expedientes.show', $expediente, false),
             '/urnas',
             '/bodega',
             '/vehiculos',

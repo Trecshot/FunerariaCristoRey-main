@@ -44,7 +44,7 @@
                         </div>
                         <div class="sm:col-span-2">
                             <label class="text-xs font-semibold">Contraseña Inicial *</label>
-                            <input type="password" name="password" value="12345678" required class="w-full mt-1 rounded-xl border-slate-300">
+                            <input type="password" name="password" minlength="8" autocomplete="new-password" required placeholder="Mínimo 8 caracteres" class="w-full mt-1 rounded-xl border-slate-300">
                         </div>
                         <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
                             <button type="button" @click="openUser = false" class="px-4 py-2 bg-slate-200 rounded-xl text-xs font-semibold">Cancelar</button>

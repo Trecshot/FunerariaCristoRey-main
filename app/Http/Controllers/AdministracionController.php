@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 class AdministracionController extends Controller
 {
@@ -29,7 +30,7 @@ class AdministracionController extends Controller
             'email' => 'required|email|unique:users,email',
             'telefono' => 'nullable|string|max:25',
             'rol_id' => 'required|exists:roles,id',
-            'password' => 'required|string|min:6',
+            'password' => ['required', 'string', Password::defaults()],
         ]);
 
         User::create([
@@ -55,12 +56,21 @@ class AdministracionController extends Controller
         ]);
 
         $ausente = $data['tipo_ausencia'] !== 'ACTIVO';
+        $delegadoId = $ausente ? ($data['delegado_a_id'] ?? null) : null;
+
+        if ($delegadoId !== null && (int) $delegadoId === (int) $user->id) {
+            return back()->with('error', 'No se puede delegar un usuario a sí mismo.');
+        }
+
+        if ($delegadoId !== null && ! User::where('id', $delegadoId)->where('estado_usuario', 'HABILITADO')->exists()) {
+            return back()->with('error', 'El usuario delegado debe estar habilitado.');
+        }
 
         $user->update([
             'en_vacaciones' => $ausente,
             'tipo_ausencia' => $data['tipo_ausencia'],
             'ausencia_hasta' => $ausente ? ($data['ausencia_hasta'] ?? null) : null,
-            'delegado_a_id' => $ausente ? ($data['delegado_a_id'] ?? null) : null,
+            'delegado_a_id' => $delegadoId,
         ]);
 
         return back()->with('success', "Disponibilidad de {$user->name} actualizada ({$data['tipo_ausencia']}).");

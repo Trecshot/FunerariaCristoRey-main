@@ -41,8 +41,13 @@ class PortalPublicoController extends Controller
 
     public function memorial(string $folio)
     {
+        if (preg_match('/^[A-Za-z0-9\-]{3,30}$/', $folio) !== 1) {
+            abort(404);
+        }
+
         $expediente = Expediente::with(['fallecido', 'condolencias' => fn ($q) => $q->where('aprobado', true)->latest()])
             ->where('folio', $folio)
+            ->where('estado_expediente', '!=', 'ANULADO_INACTIVO')
             ->firstOrFail();
 
         return view('publico.memorial', compact('expediente'));
@@ -50,7 +55,13 @@ class PortalPublicoController extends Controller
 
     public function guardarCondolencia(Request $request, string $folio)
     {
-        $expediente = Expediente::where('folio', $folio)->firstOrFail();
+        if (preg_match('/^[A-Za-z0-9\-]{3,30}$/', $folio) !== 1) {
+            abort(404);
+        }
+
+        $expediente = Expediente::where('folio', $folio)
+            ->where('estado_expediente', '!=', 'ANULADO_INACTIVO')
+            ->firstOrFail();
 
         $data = $request->validate([
             'nombre_remitente' => 'required|string|max:120',

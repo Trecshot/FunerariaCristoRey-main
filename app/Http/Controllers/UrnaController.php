@@ -6,6 +6,7 @@ use App\Models\BitacoraAuditoria;
 use App\Models\Expediente;
 use App\Models\MovimientoInventario;
 use App\Models\Urna;
+use App\Support\SqlHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +21,7 @@ class UrnaController extends Controller
         $query = Urna::where('estado_urna', 'HABILITADO');
 
         if ($request->filled('buscar')) {
-            $term = '%'.trim((string) $request->buscar).'%';
+            $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
             $query->where(function ($q) use ($term, $like): void {
                 $q->where('modelo', $like, $term)
                     ->orWhere('codigo_sku', $like, $term)
@@ -121,8 +122,8 @@ class UrnaController extends Controller
             'reservada_en_vida' => 'nullable|boolean',
             'rut_reserva_vida' => 'nullable|string|max:15',
             'nombre_reserva_vida' => 'nullable|string|max:120',
-            'foto' => 'nullable|image|max:4096',
-            'foto_url_externa' => 'nullable|url|max:255',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:4096',
+            'foto_url_externa' => ['nullable', 'url', 'max:255', 'regex:/^https:\/\//i'],
         ]);
 
         $salonActual = Urna::where('estado_urna', 'HABILITADO')->sum('stock_salon');
@@ -192,12 +193,17 @@ class UrnaController extends Controller
             return back()->with('error', 'Capacidad máxima de Salón Calle Blanco excedida (máximo 24 urnas en exhibición).');
         }
 
-        DB::transaction(function () use ($urna, $cantidad) {
-            $urna->decrement('stock_taller', $cantidad);
-            $urna->increment('stock_salon', $cantidad);
+        $traspasado = DB::transaction(function () use ($urna, $cantidad): bool {
+            $urnaBloqueada = Urna::lockForUpdate()->findOrFail($urna->id);
+            if ($urnaBloqueada->stock_taller < $cantidad) {
+                return false;
+            }
+
+            $urnaBloqueada->decrement('stock_taller', $cantidad);
+            $urnaBloqueada->increment('stock_salon', $cantidad);
 
             MovimientoInventario::create([
-                'urna_id' => $urna->id,
+                'urna_id' => $urnaBloqueada->id,
                 'tipo_movimiento' => 'TRASPASO_TALLER_SALON',
                 'cantidad' => $cantidad,
                 'origen' => 'Bodega Taller',
@@ -205,7 +211,13 @@ class UrnaController extends Controller
                 'observacion' => 'Traspaso interno a sala de ventas',
                 'registrado_por_id' => Auth::id(),
             ]);
+
+            return true;
         });
+
+        if (! $traspasado) {
+            return back()->with('error', 'Stock insuficiente en Taller para realizar el traspaso.');
+        }
 
         return back()->with('success', "Se traspasaron {$cantidad} unidad(es) de Taller a Salón Calle Blanco.");
     }
@@ -269,15 +281,21 @@ class UrnaController extends Controller
             return back()->with('error', "Stock insuficiente en {$request->ubicacion} para registrar esa salida.");
         }
 
-        DB::transaction(function () use ($urna, $cantidad, $request) {
+        $registrado = DB::transaction(function () use ($urna, $cantidad, $request): bool {
+            $urnaBloqueada = Urna::lockForUpdate()->findOrFail($urna->id);
+            $disponible = $request->ubicacion === 'SALON' ? $urnaBloqueada->stock_salon : $urnaBloqueada->stock_taller;
+            if ($disponible < $cantidad) {
+                return false;
+            }
+
             if ($request->ubicacion === 'SALON') {
-                $urna->decrement('stock_salon', $cantidad);
+                $urnaBloqueada->decrement('stock_salon', $cantidad);
             } else {
-                $urna->decrement('stock_taller', $cantidad);
+                $urnaBloqueada->decrement('stock_taller', $cantidad);
             }
 
             MovimientoInventario::create([
-                'urna_id' => $urna->id,
+                'urna_id' => $urnaBloqueada->id,
                 'tipo_movimiento' => 'AJUSTE_INVENTARIO',
                 'cantidad' => $cantidad,
                 'origen' => $request->ubicacion === 'SALON' ? 'Salón Calle Blanco' : 'Bodega Taller',
@@ -285,7 +303,13 @@ class UrnaController extends Controller
                 'observacion' => $request->motivo,
                 'registrado_por_id' => Auth::id(),
             ]);
+
+            return true;
         });
+
+        if (! $registrado) {
+            return back()->with('error', "Stock insuficiente en {$request->ubicacion} para registrar esa salida.");
+        }
 
         return back()->with('success', "Salida de {$cantidad} unidad(es) registrada en Kardex.");
     }

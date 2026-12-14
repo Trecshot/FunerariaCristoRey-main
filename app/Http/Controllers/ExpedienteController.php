@@ -12,6 +12,7 @@ use App\Models\MovimientoInventario;
 use App\Models\Urna;
 use App\Models\User;
 use App\Models\Vehiculo;
+use App\Support\SqlHelper;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -27,8 +28,16 @@ class ExpedienteController extends Controller
         $query = Expediente::with(['cliente', 'fallecido', 'urna', 'vehiculo', 'chofer', 'ayudante', 'convenio'])
             ->withCount('documentos');
 
+        $usuario = Auth::user();
+        if ($usuario && ! $usuario->tieneRol(['admin', 'coordinador', 'finanzas'])) {
+            $query->where(function ($q) use ($usuario): void {
+                $q->where('chofer_id', $usuario->id)
+                    ->orWhere('ayudante_id', $usuario->id);
+            });
+        }
+
         if ($request->filled('buscar')) {
-            $term = '%'.trim((string) $request->buscar).'%';
+            $term = '%'.SqlHelper::escapeLike((string) $request->buscar).'%';
             $query->where(function ($q) use ($term, $like): void {
                 $q->where('folio', $like, $term)
                     ->orWhereHas('cliente', fn ($c) => $c->where('rut', $like, $term)->orWhere('nombre_completo', $like, $term))
@@ -78,16 +87,30 @@ class ExpedienteController extends Controller
 
     public function buscarCliente(Request $request)
     {
-        $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $rut = trim((string) $request->query('rut'));
-        $cliente = Cliente::with(['expedientes.fallecido', 'expedientes.convenio'])
-            ->where('rut', $like, $rut)
+        if ($rut === '' || preg_match('/^[0-9.\-kK]{6,15}$/', $rut) !== 1) {
+            return response()->json([
+                'encontrado' => false,
+                'cliente' => null,
+                'total_servicios' => 0,
+            ]);
+        }
+
+        $like = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $rutEscapado = SqlHelper::escapeLike($rut);
+        $cliente = Cliente::withCount('expedientes')
+            ->where('rut', $like, $rutEscapado)
             ->first();
 
         return response()->json([
             'encontrado' => (bool) $cliente,
-            'cliente' => $cliente,
-            'total_servicios' => $cliente ? $cliente->expedientes->count() : 0,
+            'cliente' => $cliente ? [
+                'nombre_completo' => $cliente->nombre_completo,
+                'telefono' => $cliente->telefono,
+                'direccion' => $cliente->direccion,
+                'comuna' => $cliente->comuna,
+            ] : null,
+            'total_servicios' => $cliente ? (int) $cliente->expedientes_count : 0,
         ]);
     }
 
@@ -170,7 +193,12 @@ class ExpedienteController extends Controller
             }
         }
 
-        $expediente = DB::transaction(function () use ($data, $urna, $request) {
+        $expediente = DB::transaction(function () use ($data, $request) {
+            $urna = Urna::lockForUpdate()->findOrFail($data['urna_id']);
+            if (($urna->stock_salon + $urna->stock_taller) <= 0) {
+                abort(422, 'La urna seleccionada no tiene stock disponible.');
+            }
+
             $cliente = Cliente::updateOrCreate(
                 ['rut' => trim($data['cliente_rut'])],
                 [
@@ -268,6 +296,8 @@ class ExpedienteController extends Controller
 
     public function show(Expediente $expediente)
     {
+        $this->autorizarAccesoExpediente($expediente);
+
         $expediente->load(['cliente', 'fallecido', 'urna', 'vehiculo', 'chofer', 'ayudante', 'convenio', 'documentos', 'abonos', 'condolencias']);
 
         $urnasDisponibles = Urna::where('estado_urna', 'HABILITADO')
@@ -428,12 +458,13 @@ class ExpedienteController extends Controller
         ]);
 
         $file = $request->file('archivo');
-        $ruta = $file->store("expedientes/{$expediente->folio}", 'public');
+        $ruta = $file->store("expedientes/{$expediente->folio}", 'local');
+        $nombreOriginal = basename((string) $file->getClientOriginalName());
 
         DocumentoExpediente::create([
             'expediente_id' => $expediente->id,
             'tipo_documento' => $request->tipo_documento,
-            'nombre_archivo' => $file->getClientOriginalName(),
+            'nombre_archivo' => $nombreOriginal !== '' ? $nombreOriginal : 'documento.pdf',
             'ruta_s3' => $ruta,
             'validado' => true,
             'subido_por_id' => Auth::id(),
@@ -444,6 +475,11 @@ class ExpedienteController extends Controller
 
     public function verDocumento(DocumentoExpediente $documento)
     {
+        $documento->loadMissing('expediente');
+        if ($documento->expediente) {
+            $this->autorizarAccesoExpediente($documento->expediente);
+        }
+
         BitacoraAuditoria::create([
             'modulo' => 'Documentos Digitales',
             'tabla_afectada' => 'documentos_expediente',
@@ -464,11 +500,17 @@ class ExpedienteController extends Controller
             abort(403, 'Ruta de archivo no permitida.');
         }
 
-        if (! Storage::disk('public')->exists($ruta)) {
+        $disk = Storage::disk('local')->exists($ruta)
+            ? 'local'
+            : (Storage::disk('public')->exists($ruta) ? 'public' : null);
+
+        if ($disk === null) {
             return back()->with('error', "El archivo {$documento->nombre_archivo} no se encuentra disponible en almacenamiento.");
         }
 
-        return Storage::disk('public')->response($ruta);
+        return Storage::disk($disk)->response($ruta, null, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function destroy(Expediente $expediente)
@@ -506,6 +548,8 @@ class ExpedienteController extends Controller
 
     public function contratoPdf(Expediente $expediente)
     {
+        $this->autorizarAccesoExpediente($expediente);
+
         $expediente->load(['cliente', 'fallecido', 'urna', 'vehiculo', 'chofer', 'ayudante', 'convenio']);
 
         BitacoraAuditoria::create([
@@ -539,5 +583,21 @@ class ExpedienteController extends Controller
         }
 
         return min($cobertura, $valorTotal);
+    }
+
+    private function autorizarAccesoExpediente(Expediente $expediente): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario) {
+            abort(403);
+        }
+
+        if ($usuario->tieneRol(['admin', 'coordinador', 'finanzas'])) {
+            return;
+        }
+
+        if ((int) $expediente->chofer_id !== (int) $usuario->id && (int) $expediente->ayudante_id !== (int) $usuario->id) {
+            abort(403, 'No tienes permisos para acceder a este expediente.');
+        }
     }
 }

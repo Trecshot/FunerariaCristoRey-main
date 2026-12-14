@@ -207,11 +207,21 @@ class DashboardController extends Controller
         ]);
 
         $enVacaciones = $request->boolean('en_vacaciones');
+        $delegadoId = $enVacaciones ? ($data['delegado_a_id'] ?? null) : null;
+
+        if ($delegadoId !== null && (int) $delegadoId === (int) $user->id) {
+            return back()->with('error', 'No se puede delegar un usuario a sí mismo.');
+        }
+
+        if ($delegadoId !== null && ! User::where('id', $delegadoId)->where('estado_usuario', 'HABILITADO')->exists()) {
+            return back()->with('error', 'El usuario delegado debe estar habilitado.');
+        }
+
         $user->update([
             'en_vacaciones' => $enVacaciones,
             'tipo_ausencia' => $enVacaciones ? ($data['tipo_ausencia'] ?? 'VACACIONES') : 'ACTIVO',
             'ausencia_hasta' => $enVacaciones ? ($data['ausencia_hasta'] ?? null) : null,
-            'delegado_a_id' => $enVacaciones ? ($data['delegado_a_id'] ?? null) : null,
+            'delegado_a_id' => $delegadoId,
         ]);
 
         return back()->with('success', "Disponibilidad y delegación de {$user->name} actualizada correctamente.");

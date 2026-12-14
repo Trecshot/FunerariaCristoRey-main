@@ -65,16 +65,17 @@ class FinanzaController extends Controller
             'observacion' => 'nullable|string|max:255',
         ]);
 
-        if ($data['monto_abonado'] > $expediente->saldo_pendiente) {
-            return back()->with('error', 'El monto ingresado supera el saldo pendiente ($'.number_format($expediente->saldo_pendiente, 0, ',', '.').').');
-        }
+        $abono = DB::transaction(function () use ($data, $expediente): ?AbonoPago {
+            $expBloqueado = Expediente::lockForUpdate()->findOrFail($expediente->id);
+            if ($data['monto_abonado'] > $expBloqueado->saldo_pendiente) {
+                return null;
+            }
 
-        $abono = DB::transaction(function () use ($data, $expediente): AbonoPago {
             $folioComp = 'COMP-'.date('Y').'-'.str_pad((string) (AbonoPago::withTrashed()->count() + 1), 4, '0', STR_PAD_LEFT);
 
             $nuevoAbono = AbonoPago::create([
                 'folio_comprobante' => $folioComp,
-                'expediente_id' => $expediente->id,
+                'expediente_id' => $expBloqueado->id,
                 'monto_abonado' => $data['monto_abonado'],
                 'metodo_pago' => $data['metodo_pago'],
                 'fecha_pago' => now(),
@@ -82,10 +83,14 @@ class FinanzaController extends Controller
                 'registrado_por_id' => Auth::id(),
             ]);
 
-            $expediente->decrement('saldo_pendiente', (int) $data['monto_abonado']);
+            $expBloqueado->decrement('saldo_pendiente', (int) $data['monto_abonado']);
 
             return $nuevoAbono;
         });
+
+        if (! $abono) {
+            return back()->with('error', 'El monto ingresado supera el saldo pendiente ($'.number_format($expediente->fresh()->saldo_pendiente, 0, ',', '.').').');
+        }
 
         return back()->with('success', "Abono registrado con folio {$abono->folio_comprobante}. Saldo actualizado.");
     }

@@ -44,8 +44,10 @@ class DocumentoController extends Controller
         $documento->delete();
 
         if ($ruta !== '' && ! str_starts_with($ruta, 's3://') && ! str_contains($ruta, '..')) {
-            if (Storage::disk('public')->exists($ruta)) {
-                Storage::disk('public')->delete($ruta);
+            foreach (['local', 'public'] as $disk) {
+                if (Storage::disk($disk)->exists($ruta)) {
+                    Storage::disk($disk)->delete($ruta);
+                }
             }
         }
 
